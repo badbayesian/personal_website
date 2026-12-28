@@ -2,7 +2,7 @@
 title: "Visualizing US Continental Growth from 1783 to Today"
 author: "Daniel Silva-Inclan"
 date: "2020-08-10"
-date-modified: "2020-08-10"
+date-modified: "2026-12-28"
 description: "Animating 240 years of historical US continental borders using shapefiles, the Albers projection, and gganimate."
 categories: [R, maps, US, animation]
 image: cover.jpg
@@ -64,7 +64,7 @@ head(maps)
 ## 6    116 North Carolina nc_state       1 1783-09-03 1790-04-01
 ```
 
-Before plotting our maps, there is one last important concept — projection. A projection is a method of mapping a 3D object (the Earth) onto a 2D sheet (a map). Regardless of the projection used, the image is unfortunately distorted in some manner. Usually, projections trade-off distortions between scale (or size) with shape. Projections may also create uneven distortions where some areas on the map have little distortion while others are heavily distorted. Many American maps use the [Albers projection](https://en.wikipedia.org/wiki/Albers_projection), as the distortions are minimal for the US area.
+Before plotting our maps, there is one last important concept — projection. A projection is a method of mapping a 3D object (the Earth) onto a 2D sheet (a map). Regardless of the projection used, the image is unfortunately distorted in some manner. Usually, projections trade-off distortions between scale (or size) with shape. Projections may also create uneven distortions where some areas on the map have little distortion while others are heavily distorted. Many American maps use the [Albers projection](https://en.wikipedia.org/wiki/Albers_projection), as the distortions are minimal for the US area. An equal-area projection like Albers is also essential if you want to measure territorial growth quantitatively via `sf::st_area()` — conformal projections such as Mercator preserve local angles but inflate higher-latitude areas dramatically.
 
 ![Albers projection. All the circles are identical in 3D space, however, they distort when mapped to 2D space. Note that the circles in North America are minimally distorted.](albers_projection.png){fig-align="center"}
 
@@ -152,7 +152,7 @@ animated_map <- ggplot(maps) +
   annotation_scale(location = "bl", width_hint = 0.5) +
   scale_color_manual(values = c("grey", "black")) +
   guides(fill = guide_legend(title = "Territory Type"),
-         color = FALSE)
+         color = "none")
 
 gif <- animate(animated_map, renderer = gifski_renderer(),
                nframes = length(dates), duration = 75)

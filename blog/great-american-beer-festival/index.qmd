@@ -3,8 +3,8 @@ title: "Exploring Changes in Preferences in Beer Across the US"
 subtitle: "Exploring #TidyTuesday Great American Beer Festival"
 author: "Daniel Silva-Inclan"
 date: "2020-10-20"
-date-modified: "2020-10-20"
-description: "The reign of light beers is ending and at least judges are more likely to award medals to Wild/Sour beers, IPAs, and Specialty Beers."
+date-modified: "2026-12-28"
+description: "Exploring Great American Beer Festival winners (1987–2020): state/regional style specialization, and why rising Wild/Sour and IPA medal shares closely track category-slot expansion."
 categories: [R, tidytuesday]
 image: cover.jpg
 execute:
@@ -13,7 +13,7 @@ execute:
 
 ::: {.callout-note}
 ## TL;DR
-Aggregating 448 Great American Beer Festival categories into 15 Beer Advocate styles shows that shifting medal trends are driven mainly by rising **styles** — especially Wild/Sour Beers, Specialty Beers, and IPAs — rather than by winning states alone, alongside clear state and West Coast vs. Midwest log-odds specialization.
+Aggregating 448 Great American Beer Festival categories into 15 Beer Advocate styles reveals clear state and regional log-odds specialization — though a **2026 data-generating-process check** shows that rising Wild/Sour and IPA medal shares mirror **category-slot expansion** ($R^2 = 0.963$, slope $= 0.998$ across 431 `(year, style)` cells), because GABF awards a roughly fixed **2.3–2.5 medals per category**.
 :::
 
 This week, we explore which beer styles and categories are over/under represented in the [Great American Beer Festival](https://www.greatamericanbeerfestival.com/the-competition/winners/) winners. I will be focusing on answering the following two questions:
@@ -99,8 +99,8 @@ beer_awards_joined <- beer_joined %>%
       str_detect(category, "wheat|style weisse") ~ "Wheat Beers",
       str_detect(category, "cream") ~ "Hybrid Beers",
       str_detect(category, "spice|special|alcoholic") ~ "Specialty Beers",
-      str_detect(category, "pils|bitter|amber ale|light lager|zwickelbier|helles") ~ "Pale Ales",
-      str_detect(category, "pale ale") & !str_detect(category, "india") ~ "Pale Ales",
+      str_detect(category, "pils|light lager|zwickelbier|helles") ~ "Pale Lagers",
+      str_detect(category, "bitter|amber ale|pale ale") & !str_detect(category, "india") ~ "Pale Ales",
       str_detect(category, "strong ale") ~ "Strong Ales",
       str_detect(category, "india pale ale") ~ "India Pale Ales",
       TRUE ~ style)) %>%
@@ -231,14 +231,17 @@ library(tidylo)
 library(tidytext)
 library(tidyr)
 
+style_lookup <- beer_awards_joined %>%
+  distinct(category, style)
+
 log_odds <- beer_awards_joined %>%
   filter(fct_lump(category, 8) != "Other",
          fct_lump(state, 4) != "Other") %>%
-  count(state, category, style) %>%
+  count(state, category) %>%
   complete(state, category, fill = list(n = 0)) %>%
-  bind_log_odds(state, category, n, uninformative = TRUE, unweighted = TRUE) %>%
-  mutate(category = reorder_within(category, log_odds_weighted, state),
-         style = if_else(is.na(style), "Bocks", style))
+  left_join(style_lookup, by = "category") %>%
+  bind_log_odds(state, category, n, uninformative = TRUE) %>%
+  mutate(category = reorder_within(category, log_odds_weighted, state))
 
 log_odds %>%
   ggplot() +
@@ -405,10 +408,22 @@ over_under_state %>%
 
 ![Which States are increasingly winning more Awards over time throughout the US?](figures/unnamed-chunk-9-1.png){fig-align="center" .legacy-light-plot}
 
+## 2026 Methodological Note: Category Expansion vs. Judge Preference
+
+Revisiting the binomial regressions above highlights an important **data-generating-process (DGP)** constraint: the Great American Beer Festival does not award medals out of a single global pool. Each year, judges award Gold, Silver, and Bronze **within each defined category** — averaging **2.29 medals per category** (`1.98–2.50` across 1987–2020; see [verify_dgp.py](verify_dgp.py)).
+
+When the Brewers Association splits a booming style into more categories (for example, **Wild/Sour Beers grew from 1 of 31 categories in 1990 to 12 of 90 in 2020**, and **IPAs from 1 of 31 to 6 of 90**), its share of total medals rises *mechanically* regardless of how judges score beers relative to each other. Meanwhile, **Pale Lagers fell from 8 of 31 categories (`25.8%`) in 1990 to 8 of 90 (`8.9%`) in 2020** — matching its drop in medal share (`27.8%` → `9.6%`).
+
+![Category-slot share vs. medal share across GABF history (1987–2020)](figures/dgp_category_vs_medal_share.png){fig-align="center" .legacy-light-plot}
+
+Across all **431 `(year, style)` cells** from 1987–2020, distinct-category share alone explains **96.3% of the variance in medal share** ($r = 0.9814$, $R^2 = 0.9632$, OLS slope $= 0.998$). So the time-series trend reflects **institutional category curation** (which itself lags brewery submissions and consumer craft-beer trends) rather than judges shifting preference inside fixed slots. An analogous denominator caveat applies to the state rankings: because `filter(winner)` discards non-winning entries, state medal shares confound *brewing quality* with *entries submitted* and active brewery counts per state.
+
+*(Note: The original 2020 R snippet also mapped pilsners, light lagers, zwickelbier, and helles into `"Pale Ales"` and back-filled zero-count categories with `"Bocks"` after `complete()` — both bugs are corrected in the code shown above and in [verify_dgp.py](verify_dgp.py), while the archived 2020 static plots remain as originally rendered.)*
+
 ## Conclusion
 
 `Wild/Sour Beers` are a clear up-and-coming beer award winner. An interesting note is that if we return to the previous figure, `Wild/Sour Beers` have marginal state-level over-representation throughout the US. Similarly, `Specialty Beer` is generally neither under- nor over-represented anywhere except in California and Oregon, where it is under-represented. On the other hand, `India Pale Ales` seems mostly driven by breweries in California. Overall, changes in `beer style` preferences rather than changes in `state` preferences are driving the shifts.
 
 There is some evidence of specialization on the West Coast with `Stouts` and `Strong Ales` being over-represented, however, most specialization is solely at the state level — nearby states are equally variable to far away states. Moreover, there is some evidence of regional specialization in under-represented `beer styles`. In other words, `Dark Lagers` and `Specialty Beers` are under-represented in the West Coast while `India Pale Ales` are under-represented in Texas, Colorado, and Wisconsin.
 
-*Reproducibility files:* [beer_styles.R](beer_styles.R) &middot; [beers.csv](beers.csv) &middot; [breweries.csv](breweries.csv) &middot; [beer_styles.csv](beer_styles.csv)
+*Reproducibility files:* [verify_dgp.py](verify_dgp.py) &middot; [beer_styles.R](beer_styles.R) &middot; [beers.csv](beers.csv) &middot; [breweries.csv](breweries.csv) &middot; [beer_styles.csv](beer_styles.csv)

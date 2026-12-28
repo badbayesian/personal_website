@@ -2,7 +2,7 @@
 title: "Washington DC, the 51st state?"
 author: "Daniel Silva-Inclan"
 date: "2020-07-06"
-date-modified: "2020-07-06"
+date-modified: "2026-12-28"
 description: "FiveThirtyEight's Riddler Classic, with DC's potential statehood and interactive Census tract maps in mind."
 categories: [R, The Riddler]
 image: cover.jpg
@@ -176,6 +176,14 @@ stars[!is.na(stars)]
 ## [1]          1         51      16201    5216451 1679680801
 ```
 
-It looks like there aren't too many numbers with this property. Out of 100,000 potential candidates, there are only 5 and the numbers grow exponentially in size. A better mathematician may deduce why there are exponential gaps between the numbers. For now, I will answer the riddle with my answer of $N+1 = 16201 \implies N = 16200$.
+It looks like there aren't too many numbers with this property — out of 100,000 centered pentagonal candidates, only 5 hit, and the gaps grow exponentially. We can explain that exact spacing in four lines by reducing the puzzle to **Pell's equation**:
+
+1. Set $\frac{5k^2 + 5k + 2}{2} = 2m^2 + 1 \implies 5(k^2 + k) = 4m^2$.
+2. Because $5 \mid 4m^2$, write $m = 5t$, giving $k^2 + k = 20t^2$.
+3. Multiply by 4 and complete the square with $x = 2k + 1$:
+   $$x^2 - 80t^2 = 1.$$
+4. Starting from the fundamental solution $(x_1, t_1) = (9, 1)$ (which gives $N = 50$, $N + 1 = 51$), every subsequent solution obeys the exact recurrence $(x_{n+1}, t_{n+1}) = (9x_n + 80t_n,\; x_n + 9t_n)$.
+
+Because $x_n$ and $t_n$ grow asymptotically by $9 + \sqrt{80} \approx 17.94$ per step, $N_n = 50 t_n^2$ grows by $(9 + \sqrt{80})^2 = 161 + 18\sqrt{80} \approx 322\times$ at every jump — reproducing all five hits above (`1, 51, 16201, 5216451, 1679680801`) and immediately predicting the next pair after 1.68 billion: $N_5 = 540{,}852{,}001{,}250$ ($N_5 + 1 = 540{,}852{,}001{,}251$). For the original Riddler answer, $N + 1 = 16{,}201 \implies N = 16{,}200$.
 
 If you want to see how the plots were created, check out the [GitHub folder for this post](https://github.com/badbayesian/personal_website/tree/master/blog/taxation-without-representation) or view [flags.R](flags.R).

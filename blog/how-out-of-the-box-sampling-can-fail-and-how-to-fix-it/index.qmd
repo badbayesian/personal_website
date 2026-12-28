@@ -2,7 +2,7 @@
 title: "How out-of-the-box sampling can fail and how to fix it"
 author: "Daniel Silva-Inclan"
 date: "2020-06-23"
-date-modified: "2020-06-23"
+date-modified: "2026-12-28"
 description: "The issue with out-of-the-box sampling methods and how a bit of theory can protect from biased sampling."
 categories: [sampling, theory, R]
 image: cover.jpg
@@ -98,11 +98,11 @@ Mathematically, the proof of clustering at the poles on a sphere is shown by:
 $$A = \int^{2\pi}_0 \int^{\pi}_0 \sin\phi\, d\phi\, d\theta$$
 $$\implies dA = \sin(\phi)\, d\phi\, d\theta$$
 
-The marginal area is a function of $\phi$ which implies that the area density of uniformly random points is not constant. Notice that the $\phi$ in the marginal area equation is minimized at $\phi = \{0, \pi\}$. In Cartesian coordinates, that corresponds to the North and South poles, respectively ($z = \pm 1$). The marginal area will hence correspondingly get smaller at the two poles. Therefore, if points are uniformly sampled in each marginal area, the poles are more area-dense as compared to points sampled from the equator. To achieve uniform samples throughout the sphere, we need our sampling method to incorporate how the marginal area changes along the surface area.
+The surface area element (the spherical Jacobian) is a function of $\phi$ which implies that the area density of uniformly random points is not constant. Notice that the $\phi$ in the surface area element is minimized at $\phi = \{0, \pi\}$. In Cartesian coordinates, that corresponds to the North and South poles, respectively ($z = \pm 1$). The surface area element will hence correspondingly get smaller at the two poles. Therefore, if points are uniformly sampled in each region of equal $(\Delta\theta, \Delta\phi)$, the poles are more area-dense as compared to points sampled from the equator. To achieve uniform samples throughout the sphere, we need our sampling method to incorporate how the surface area element changes along the surface area.
 
 ### Sampling with theory
 
-So how do we de-bias the sample? While there are many different ways to correctly sample, I will use **inverse transform sampling** only because in this example we can derive the CDF and each sample is expensive to obtain. In other conditions, rejection sampling methods such as MCMC may be more appropriate.
+So how do we de-bias the sample? While there are many different ways to correctly sample, I will use **inverse transform sampling** only because in this example we can derive the CDF and each sample is expensive to obtain. In other conditions, accept-reject methods such as rejection sampling or Markov chain Monte Carlo (MCMC) may be more appropriate.
 
 We first need to find a suitable PDF. Suppose $v$ is a point on the sphere $S$. We need to construct a PDF such that the probability density is constant throughout the sphere. We can use a couple facts about probability and the sphere's geometry to find $f(v)$.
 
@@ -176,6 +176,18 @@ widgetframe::frameWidget(p2)
   <iframe src="./widgets/widget_sphere_sampling.html" height="430" loading="lazy" title="Uniform sampling on Sphere (interactive 3D)"></iframe>
 </div>
 ```
+
+## Beyond $S^2$: Uniform Sampling on the $d$-Sphere
+
+Inverse transform sampling works cleanly in 3D, where $f(\phi) \propto \sin\phi$ has a trivial closed-form inverse CDF. In higher dimensions ($d > 3$), the standard workhorse is **Muller's (1959) Gaussian-normalization method**: draw $X \sim \mathcal{N}(0, I_d)$ and project onto the unit sphere,
+
+$$Z = \frac{X}{\|X\|_2} \sim \text{Unif}(S^{d-1}).$$
+
+Because the isotropic multivariate Gaussian density $p(x) = (2\pi)^{-d/2}\exp\!\left(-\tfrac{1}{2}\|x\|_2^2\right)$ depends on $x$ solely through its radius $\|x\|_2$, every direction is strictly equally likely by rotational invariance. That gives **$O(d)$ time and zero rejected samples** — in stark contrast to naive rejection sampling inside the bounding hypercube $[-1, 1]^d$, whose acceptance rate equals the ratio of the unit $d$-ball volume to the cube volume:
+
+$$p_{\text{accept}}(d) = \frac{\pi^{d/2}}{2^d\,\Gamma(d/2 + 1)},$$
+
+which collapses super-exponentially from $52.4\%$ in $d = 3$ to $0.25\%$ in $d = 10$ and $< 10^{-7}$ in $d = 20$.
 
 ## Takeaways
 
