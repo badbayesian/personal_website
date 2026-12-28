@@ -1,6 +1,7 @@
 ---
 title: "Blog"
 subtitle: "Quantitative essays, statistical simulations, geospatial maps, and performance benchmarks."
+image: "../assets/images/og-card.jpg"
 page-layout: full
 toc: false
 title-block-banner: false

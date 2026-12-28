@@ -82,11 +82,12 @@ body {
   }
 
   .navbar-logo {
-    max-height: 24px;
-    height: 24px;
+    max-height: 26px;
+    height: 26px;
     width: auto;
     border-radius: 0;
     border: none;
+    overflow: visible;
   }
 
   .nav-link,
