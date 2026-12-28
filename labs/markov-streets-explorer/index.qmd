@@ -95,7 +95,7 @@ Plot.plot({
   color: {
     legend: true,
     domain: ["Exact Markov", "Monte Carlo"],
-    range: ["#133C85", "#D43100"]
+    range: ["var(--kilim-c3)", "var(--kilim-pri)"]
   },
   marks: [
     Plot.barY(comparison, {
@@ -125,10 +125,10 @@ Plot.plot({
   x: {label: "East / West blocks"},
   y: {label: "North / South blocks"},
   marks: [
-    Plot.line(simResult.path, {x: "x", y: "y", stroke: "#71C2FF", strokeWidth: 2.5}),
-    Plot.dot(simResult.path.slice(1, -1), {x: "x", y: "y", fill: "#F8D57C", r: 3.5, title: d => `Step ${d.step}: (${d.x}, ${d.y})`}),
-    Plot.dot([simResult.path[0]], {x: "x", y: "y", fill: "#133C85", r: 6, title: () => "Start (0, 0)"}),
-    Plot.dot([simResult.path[simResult.path.length - 1]], {x: "x", y: "y", fill: "#D43100", r: 6.5, title: d => `End step ${d.step}: (${d.x}, ${d.y})`})
+    Plot.line(simResult.path, {x: "x", y: "y", stroke: "var(--kilim-c3)", strokeWidth: 2.5}),
+    Plot.dot(simResult.path.slice(1, -1), {x: "x", y: "y", fill: "var(--kilim-c4)", r: 3.5, title: d => `Step ${d.step}: (${d.x}, ${d.y})`}),
+    Plot.dot([simResult.path[0]], {x: "x", y: "y", fill: "var(--kilim-pri)", r: 6, title: () => "Start (0, 0)"}),
+    Plot.dot([simResult.path[simResult.path.length - 1]], {x: "x", y: "y", fill: "var(--kilim-c2)", r: 6.5, title: d => `End step ${d.step}: (${d.x}, ${d.y})`})
   ],
   style: {
     background: "transparent",

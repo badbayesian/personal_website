@@ -2,7 +2,7 @@
 
 Live site: [badbayesian.io](https://badbayesian.io)
 
-Built with [Quarto](https://quarto.org/) using a custom **Hybrid Editorial + Visual Card** theme (**T1 · Kilim Indigo & Persimmon**, `Newsreader` + `Inter` + `JetBrains Mono`), deployed to **Cloudflare Pages** via GitHub Actions with optional isolated homelab demos on `labs.badbayesian.io` and self-hosted **Umami** analytics.
+Built with [Quarto](https://quarto.org/) using a custom **Hybrid Editorial + Visual Card** theme (**T1 · Ruby & Gold** (Lush Viridian Dark / Racing Green Velvet Light), `Newsreader` + `Inter` + `JetBrains Mono`), deployed to **Cloudflare Pages** via GitHub Actions with optional isolated homelab demos on `labs.badbayesian.io` and self-hosted **Umami** analytics.
 
 ## Local Preview
 

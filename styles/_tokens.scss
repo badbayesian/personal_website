@@ -84,7 +84,7 @@ body {
   .navbar-logo {
     max-height: 28px;
     border-radius: 6px;
-    border: 1.5px solid var(--kilim-seal-ring);
+    border: none;
   }
 
   .nav-link,
@@ -293,7 +293,7 @@ tbody td {
   padding: 0.5rem 0.75rem;
 }
 
-// Legacy plot legibility on dark indigo background
+// Legacy plot legibility on dark viridian background
 .quarto-dark .legacy-light-plot {
   background-color: #ffffff;
   border-radius: 8px;
@@ -777,6 +777,12 @@ tbody td {
     font-size: 0.88rem;
     margin: 0;
   }
+}
+
+// Observable Plot dark/light tooltip & legend harmony
+.observablehq {
+  --plot-background: var(--kilim-surf);
+  color: var(--kilim-fg);
 }
 
 // Footer
