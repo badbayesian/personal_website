@@ -1,14 +1,14 @@
-# IDEs
-.idea/
-.editorconfig
-
-# Hugo
-resources/
-public/
-.Rproj.user
-
-# R
+_site/
+.quarto/
+.Rproj.user/
 .Rhistory
+.RData
+.Ruserdata
+__pycache__/
+*.pyc
+.DS_Store
+*.env
+infra/**/.env
 
-# python
-.ipynb_checkpoints
+/.quarto/
+**/*.quarto_ipynb

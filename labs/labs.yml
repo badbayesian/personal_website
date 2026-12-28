@@ -1,0 +1,47 @@
+- id: markov-streets-explorer
+  title: "Markov Streets Live Simulator"
+  runtime: "OJS · Browser"
+  runtime_class: "bb-pill-2"
+  visual_label: "Interactive OJS Sim"
+  stack: ["Observable JS", "Plot"]
+  description: "Explore 538's Riddler grid-walk puzzle interactively: compare exact Markov transition powers against live Monte Carlo walks for any number of intersections."
+  href: "markov-streets-explorer/index.html"
+  external: false
+  status: "Live · Zero Server"
+  cta: "Launch →"
+
+- id: icss-contrib
+  title: "ICSS (R Package Contribution)"
+  runtime: "Open Source"
+  runtime_class: "bb-pill-4"
+  visual_label: "CRAN / GitHub"
+  stack: ["R", "Time Series"]
+  description: "Open-source bug fixes and contributions to the R implementation of Inclan & Tiao (1993) Iterated Cumulative Sums of Squares for variance changepoints."
+  href: "https://github.com/badbayesian"
+  external: true
+  status: "Published Fix"
+  cta: "GitHub →"
+
+- id: tigris-tidycensus
+  title: "tigris / tidycensus Contributions"
+  runtime: "Open Source"
+  runtime_class: "bb-pill-4"
+  visual_label: "Geospatial R"
+  stack: ["R", "US Census"]
+  description: "Bug fixes and contributions to Kyle Walker's tidy-style APIs for retrieving US Census shapefiles and demographic estimates."
+  href: "https://github.com/badbayesian"
+  external: true
+  status: "Published Fix"
+  cta: "GitHub →"
+
+- id: homelab-docker-slot
+  title: "labs.badbayesian.io (Compute Sandbox)"
+  runtime: "Live · Server"
+  runtime_class: "bb-pill-3"
+  visual_label: "Phase 2 · Docker"
+  stack: ["marimo", "FastAPI", "Shiny"]
+  description: "Isolated public Docker network on TrueNAS/Portainer behind cloudflared for upcoming heavy optimization solvers, large-dataset apps, and local AI demos."
+  href: "https://github.com/badbayesian/personal_website/tree/quarto-rewrite/infra/labs-template"
+  external: true
+  status: "Blueprint Ready"
+  cta: "Template →"

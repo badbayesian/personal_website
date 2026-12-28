@@ -1,0 +1,58 @@
+/*-- scss:defaults --*/
+// T1 · Kilim Indigo & Persimmon — Dark Mode (Vivid +22% chroma)
+$kilim-bg: #0F1F3F;
+$kilim-surf: #182D56;
+$kilim-surf-alt: #162645;
+$kilim-fg: #F8F0DF;
+$kilim-muted: #A8BBD9;
+$kilim-line: #2B4270;
+$kilim-nav-bg: #0D172B;
+$kilim-nav-fg: #F8F0DF;
+$kilim-nav-muted: #97ADCF;
+$kilim-nav-act: #FF8254;
+$kilim-pri: #FF8254;
+$kilim-pri-soft: #47282A;
+$kilim-c2: #71C2FF;
+$kilim-c2-soft: #1B3E66;
+$kilim-c3: #F8D57C;
+$kilim-c3-soft: #3E3A26;
+$kilim-c4: #84B8EA;
+$kilim-c4-soft: #1D3759;
+$kilim-cta-bg: #FF8254;
+$kilim-cta-fg: #1A1412;
+$kilim-seal-bg: #E23502;
+$kilim-seal-fg: #F8F0DF;
+$kilim-seal-ring: #F8D57C;
+$kilim-code-bg: #0C1629;
+$kilim-code-fg: #F2EBDC;
+
+$light-navbar-style: "dyed";
+$font-family-sans-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+$font-family-monospace: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+$headings-font-family: "Newsreader", Georgia, "Times New Roman", serif;
+$headings-font-weight: 700;
+$line-height-base: 1.68;
+$font-size-base: 1.02rem;
+$border-radius: 0.55rem;
+$border-radius-lg: 0.75rem;
+$code-block-border-left: false;
+
+$body-bg: $kilim-bg;
+$body-color: $kilim-fg;
+$primary: $kilim-pri;
+$secondary: $kilim-c2;
+$link-color: $kilim-pri;
+$link-hover-color: $kilim-c2;
+$navbar-bg: $kilim-nav-bg;
+$navbar-fg: $kilim-nav-fg;
+$navbar-hl: $kilim-nav-act;
+$border-color: $kilim-line;
+$code-bg: $kilim-code-bg;
+$code-color: $kilim-c2;
+$card-bg: $kilim-surf;
+$card-border-color: $kilim-line;
+$footer-bg: $kilim-surf-alt;
+$footer-fg: $kilim-muted;
+
+/*-- scss:rules --*/
+@import "tokens";

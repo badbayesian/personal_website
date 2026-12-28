@@ -1,0 +1,34 @@
+<!-- Google Fonts: T1 Typography (Newsreader + Inter + JetBrains Mono) -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap"
+  rel="stylesheet"
+/>
+
+<!-- Dark-first OS-preference initializer (runs before first paint to avoid FOUC) -->
+<script>
+  (function () {
+    try {
+      var stored = localStorage.getItem("quarto-color-scheme");
+      var prefersLight =
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: light)").matches;
+      if (!stored && !prefersLight) {
+        localStorage.setItem("quarto-color-scheme", "alternate");
+      }
+    } catch (e) {
+      // Ignore storage access errors (private browsing, etc.)
+    }
+  })();
+</script>
+
+<!-- Phase 2: Self-hosted Umami Analytics hook
+     Uncomment after deploying infra/umami on Portainer and routing analytics.badbayesian.io via cloudflared.
+     Custom events are already wired on Resume PDF download and Lab launch buttons (data-umami-event).
+<script
+  defer
+  src="https://analytics.badbayesian.io/script.js"
+  data-website-id="REPLACE-WITH-UMAMI-WEBSITE-ID"
+></script>
+-->

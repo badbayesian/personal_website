@@ -1,0 +1,4 @@
+# Preserve legacy Hugo / blogdown URLs on Cloudflare Pages
+/post /blog/ 301
+/post/ /blog/ 301
+/post/* /blog/:splat 301

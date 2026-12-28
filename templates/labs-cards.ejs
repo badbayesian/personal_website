@@ -1,0 +1,32 @@
+```{=html}
+<div class="bb-card-grid">
+<% for (const item of items) { %>
+  <a
+    class="bb-card"
+    href="<%- item.href %>"
+    <% if (item.external) { %>target="_blank" rel="noopener noreferrer"<% } %>
+    data-umami-event="lab-launch"
+    data-umami-event-lab="<%- item.id %>"
+    <%= metadataAttrs(item) %>
+  >
+    <div class="bb-card-thumb">
+      <div class="bb-card-thumb-placeholder"><%- item.visual_label || item.runtime %></div>
+    </div>
+    <div class="bb-card-body">
+      <div class="bb-pill-row">
+        <span class="bb-pill <%- item.runtime_class || 'bb-pill-2' %>"><%- item.runtime %></span>
+        <% if (item.stack) { item.stack.slice(0, 2).forEach(function(tech, idx) { %>
+          <span class="bb-pill bb-pill-<%= ((idx + 2) % 4) + 1 %>"><%- tech %></span>
+        <% }); } %>
+      </div>
+      <h3 class="bb-card-title"><%- item.title %></h3>
+      <p class="bb-card-desc"><%- item.description %></p>
+      <div class="bb-card-meta">
+        <span><%- item.status || 'Live' %></span>
+        <span><%- item.cta || 'Open →' %></span>
+      </div>
+    </div>
+  </a>
+<% } %>
+</div>
+```

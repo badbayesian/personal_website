@@ -1,0 +1,17 @@
+freeze: auto
+title-block-banner: false
+code-fold: show
+code-tools: true
+reading-time: true
+reference-location: margin
+citation-location: margin
+comments:
+  giscus:
+    repo: badbayesian/personal_website
+    category: Announcements
+    mapping: pathname
+    reactions-enabled: true
+    loading: lazy
+    theme:
+      light: light
+      dark: dark_dimmed

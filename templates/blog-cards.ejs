@@ -1,0 +1,34 @@
+```{=html}
+<div class="bb-card-grid">
+<% for (const item of items) { %>
+  <a class="bb-card" href="<%- item.path %>" <%= metadataAttrs(item) %>>
+    <div class="bb-card-thumb">
+      <% if (item.image) { %>
+        <img src="<%- item.image %>" alt="<%- item.title %>" loading="lazy" />
+      <% } else { %>
+        <div class="bb-card-thumb-placeholder">Article</div>
+      <% } %>
+    </div>
+    <div class="bb-card-body">
+      <% if (item.categories && item.categories.length) { %>
+        <div class="bb-pill-row">
+          <% item.categories.slice(0, 3).forEach(function(cat, idx) { %>
+            <span class="bb-pill bb-pill-<%= (idx % 4) + 1 %>"><%- cat %></span>
+          <% }); %>
+        </div>
+      <% } %>
+      <h3 class="bb-card-title listing-title"><%- item.title %></h3>
+      <% if (item.description) { %>
+        <p class="bb-card-desc listing-description"><%- item.description %></p>
+      <% } %>
+      <div class="bb-card-meta">
+        <span class="listing-date"><%- item.date %></span>
+        <% if (item['reading-time']) { %>
+          <span><%- item['reading-time'] %></span>
+        <% } %>
+      </div>
+    </div>
+  </a>
+<% } %>
+</div>
+```
