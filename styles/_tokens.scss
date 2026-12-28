@@ -82,8 +82,10 @@ body {
   }
 
   .navbar-logo {
-    max-height: 28px;
-    border-radius: 6px;
+    max-height: 24px;
+    height: 24px;
+    width: auto;
+    border-radius: 0;
     border: none;
   }
 
@@ -793,6 +795,14 @@ tbody td {
   font-size: 0.84rem;
   a {
     color: var(--kilim-pri);
+  }
+  .bb-footer-seal {
+    height: 24px;
+    width: 24px;
+    vertical-align: -6px;
+    margin-right: 0.5rem;
+    border-radius: 5px;
+    display: inline-block;
   }
 }
 
