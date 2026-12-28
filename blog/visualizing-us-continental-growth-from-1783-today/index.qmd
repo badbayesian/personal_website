@@ -1,14 +1,19 @@
 ---
-title: "Visualizing US Continental growth from 1783 - today"
+title: "Visualizing US Continental Growth from 1783 to Today"
 author: "Daniel Silva-Inclan"
 date: "2020-08-10"
 date-modified: "2020-08-10"
 description: "Animating 240 years of historical US continental borders using shapefiles, the Albers projection, and gganimate."
 categories: [R, maps, US, animation]
-image: featured.png
+image: cover.jpg
 execute:
   eval: false
 ---
+
+::: {.callout-note}
+## TL;DR
+Using Newberry Library historical boundary shapefiles via `USAboundaries`, `sf`, the equal-area Albers projection, and `gganimate`, we animate more than two centuries of shifting continental US state and territorial borders from 1783 to 2000.
+:::
 
 On September 3, 1783, the United States and Great Britain signed the Treaty of Paris. The Treaty ended the American Revolution, with Great Britain recognizing the United States as an independent nation. While the United States has existed for less than 250 years, its political boundaries have increased over 360%. We can use R to animate the growth of US borders over time.
 
@@ -21,7 +26,7 @@ install.packages("USAboundaries")
 # devtools::install_github("ropensci/USAboundariesData")
 ```
 
-This post will focus on just the continental US. With a simple `lapply` call (or `map` in other languages), we can download the US' state boundaries for every year in the data set.
+This post will focus on just the continental US. With a simple `lapply` call (or `map` in other languages), we can download the US state boundaries for every year in the data set.
 
 ```r
 library(USAboundaries)
@@ -90,7 +95,10 @@ filter(maps, year == "1784-09-03") %>%
 
 ### Animating the map
 
-Since we stored our data in a geospatial dataframe, we can filter on year to animate the plots. The filtering happens with `transition_manual(year)`, which creates a new frame for the animation for each different year. With `{frame}` you can reference the frame if you want to change text to reflect the year of the map. For example the function, `historical_events(frame)` adds a subtitle with some historical events for that year. `gganimate` lazily builds the animation i.e. does not create the animation until `animated_map` or `animate()` is called. Depending on the complexity of the shapefile and the strength of your computer, generating the animation may take a couple of minutes.
+Since we stored our data in a geospatial dataframe, we can filter on year to animate the plots. The filtering happens with `transition_manual(year)`, which creates a new frame for the animation for each different year. With `{frame}` you can reference the frame if you want to change text to reflect the year of the map. For example, the function `historical_events(frame)` adds a subtitle with some historical events for that year. `gganimate` builds the animation lazily — it does not create the animation until `animated_map` or `animate()` is called. Depending on the complexity of the shapefile and the strength of your computer, generating the animation may take a couple of minutes.
+
+<details class="code-fold">
+<summary>Show R animation code</summary>
 
 ```r
 library(gganimate)
@@ -150,6 +158,8 @@ gif <- animate(animated_map, renderer = gifski_renderer(),
                nframes = length(dates), duration = 75)
 anim_save("us_expansion.gif", gif)
 ```
+
+</details>
 
 ![Animated growth of the Continental United States from 1783 to 2000](us_expansion.gif){fig-align="center"}
 

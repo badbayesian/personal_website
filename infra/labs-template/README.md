@@ -1,11 +1,11 @@
-# `labs.badbayesian.io` Isolated Demo Template
+# `labs.badbayesian.com` Isolated Demo Template
 
 Use this blueprint whenever a blog post needs a **live server backend** (large datasets, native C/Numba solvers, or local Ollama/GPU) instead of browser-side `{ojs}` or `marimo WASM`.
 
 ## Security Checklist
 - [ ] Run on a dedicated external Docker network (`public-labs`) with **no route** to LAN services (Home Assistant, Immich, Paperless, Portainer, NAS admin).
 - [ ] Keep `user: "10001:10001"`, `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges:true`, `pids_limit`, `cpus`, and `mem_limit`.
-- [ ] Expose only through `cloudflared` (never open router ports).
+- [ ] Expose only through a dedicated `/cloudflared-labs` container on `public-labs` (separate from `tunnel_public`; never open router ports).
 - [ ] Add Cloudflare WAF rate-limiting rules (and Cloudflare Access / Authentik for expensive GPU or LLM endpoints).
 - [ ] Never bind-mount host secrets, Docker sockets, or personal media directories.
 

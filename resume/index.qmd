@@ -19,8 +19,10 @@ title-block-banner: false
     </p>
   </div>
   <div class="bb-actions bb-no-print">
+    <!-- Temporarily hidden while resume.pdf is updated from Jan 2026 (EY) to Google:
     <a class="bb-btn-primary" href="./resume.pdf" download data-umami-event="resume-pdf-download">Download PDF</a>
-    <button class="bb-btn-secondary" onclick="window.print()" type="button">Print Page</button>
+    -->
+    <button class="bb-btn-primary" onclick="window.print()" type="button">Print Page</button>
   </div>
 </div>
 ```

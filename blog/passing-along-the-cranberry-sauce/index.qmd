@@ -6,22 +6,30 @@ date: "2020-11-23"
 date-modified: "2020-11-23"
 description: "Speeding up your program by over 40x with little cost."
 categories: [python, The Riddler]
-image: featured.jpg
+image: cover.jpg
 code-fold: false
 execute:
   eval: false
 ---
 
-This week, I will explore [538's Riddler](https://fivethirtyeight.com/features/can-you-pass-the-cranberry-sauce/) using simulation study and then talk about scaling up the simulation.
+::: {.callout-tip}
+## Try the Interactive Companion
+Simulate circular cranberry-sauce walks live in your browser and watch every guest's probability converge to $\frac{1}{N - 1}$ in the [Cranberry Sauce Table Simulator](../../labs/cranberry-sauce-simulator/index.html).
+:::
 
-**Tl;Dr:**
+::: {.callout-note}
+## TL;DR
+Every other guest ($1 \dots 19$) has the exact same $\frac{1}{19} \approx 5.26\%$ chance of receiving the cranberry sauce last. Profiling 50,000 pure Python trials shows `random.randint()` dominates runtime — and JIT-compiling with **Numba** yields a **>40× speedup** (`12.99s` → `0.32s`).
+:::
+
+This week, I will explore [FiveThirtyEight's Riddler](https://fivethirtyeight.com/features/can-you-pass-the-cranberry-sauce/) using simulation study and then talk about scaling up the simulation.
 
 | Code | Time (s) | Speedup |
 | :--- | ---: | ---: |
 | Pure Python | 12.994 | 1x |
 | Pure Python + Preallocated | 14.516 | 0.9x |
-| Numpy | 60.416 | 0.22x |
-| Numpy + Preallocated | 5.995 | 2.17x |
+| NumPy | 60.416 | 0.22x |
+| NumPy + Preallocated | 5.995 | 2.17x |
 | Numba | 1.976 | 6.58x |
 | Numba once compiled | 0.319 | 40.73x |
 | Numba + Parallelized | 0.315 | 41.25x |
@@ -38,7 +46,7 @@ This week, I will explore [538's Riddler](https://fivethirtyeight.com/features/c
 
 ### Pure Python
 
-We can start by simulating one round of the cranberry passing using pure python. Hence, we create a list to represent each person at the table. The zeroth (or first) person has cranberry sauce, who then passes it to their left or right with `direction = random.randint(0, 1) * 2 - 1` until the cranberry sauce has reached all individuals, `visited_count == size`. Since the table is circular, we can use modular arithmetic (i.e. `last_pos = (pos + direction) % size`) so that the person on `visited[0]` can pass it to the person on `visited[size]` in one step and vice-versa.
+We can start by simulating one round of the cranberry passing using pure Python. Hence, we create a list to represent each person at the table. The zeroth (or first) person has the cranberry sauce, who then passes it to their left or right with `direction = random.randint(0, 1) * 2 - 1` until it has reached all individuals, `visited_count == size`. Since the table is circular, we can use modular arithmetic (`last_pos = (pos + direction) % size`) so that the person at `visited[0]` can pass it to the person at `visited[size - 1]` in one step and vice versa.
 
 ```python
 def pure_python_simulation(size: int) -> int:
@@ -57,7 +65,7 @@ def pure_python_simulation(size: int) -> int:
     return last_pos
 ```
 
-As with any simulation study, we need to conduct many simulations. You can look at other posts on why the answer is $\frac{1}{19} \approx 0.05263$, however, I am more interested in writing about how quickly this approach converges to a reasonable approximation. For example, if we run 1000 rounds of the pure python simulation, the probability of being the last person to receive the cranberry sauce is incorrect on the first significant figure, the tenths place, about half of the time.
+As with any simulation study, we need to conduct many simulations. You can look at other posts on why the answer is $\frac{1}{19} \approx 0.05263$, however, I am more interested in writing about how quickly this approach converges to a reasonable approximation. For example, if we run 1,000 rounds of the pure Python simulation, the probability of being the last person to receive the cranberry sauce is inaccurate in the first significant figure (the hundredths place) about half the time.
 
 ```python
 import sim_pure
@@ -204,7 +212,7 @@ So NumPy can be potentially faster 2x but we'll need to figure out the optimal p
 
 ### Numba
 
-Numba is a great python package which mainly translates sections of python code to machine code to speed up the program. Numba can also setup simple concurrent pipelines.
+Numba is a great Python package that translates sections of Python code to machine code to speed up the program. Numba can also set up simple concurrent pipelines.
 
 For both of the approaches, the code will use the decorator `@numba.njit(parallel=True)` which attempts to translate the specific python function into machine code. Numba then uses a JIT (Just-In-Time) compiler to compile and run the python + Numba code. Numba may require stronger typing than python, although for our code, Numba uses a similar level of typing as NumPy.
 
@@ -266,14 +274,14 @@ cProfile.run("sim_numba.main(20, 50, 1000)")
 
 ## Conclusion
 
-Numba is a great tool if you have nicely modular python code that needs to run faster. While NumPy was not too useful in this simulation, I still use NumPy extensively for programming in Python that needs linear algebra. Pure python is still reasonably fast and its `random` package is still competitive in some situations with NumPy's own version. As always, choose the tool which best fits the job at hand.
+Numba is a great tool if you have nicely modular Python code that needs to run faster. While NumPy was not too useful in this simulation, I still use NumPy extensively for programming in Python that needs linear algebra. Pure Python is still reasonably fast and its `random` package is still competitive in some situations with NumPy's own version. As always, choose the tool which best fits the job at hand.
 
 | Code | Time (s) | Speedup |
 | :--- | ---: | ---: |
 | Pure Python | 12.994 | 1x |
 | Pure Python + Preallocated | 14.516 | 0.9x |
-| Numpy | 60.416 | 0.22x |
-| Numpy + Preallocated | 5.995 | 2.17x |
+| NumPy | 60.416 | 0.22x |
+| NumPy + Preallocated | 5.995 | 2.17x |
 | Numba | 1.976 | 6.58x |
 | Numba once compiled | 0.319 | 40.73x |
 | Numba + Parallelized | 0.315 | 41.25x |

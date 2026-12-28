@@ -1,4 +1,4 @@
-# Minimal non-root marimo app image for labs.badbayesian.io
+# Minimal non-root marimo app image for labs.badbayesian.com
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

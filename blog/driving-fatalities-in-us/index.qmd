@@ -1,20 +1,28 @@
 ---
-title: "Driving Fatalities in US"
+title: "Driving Fatalities in the US"
 author: "Daniel Silva-Inclan"
 date: "2021-03-08"
 date-modified: "2021-03-08"
 description: "Exploring NHTSA traffic fatality data (2015–2019) across five major US cities using regression and circular statistics."
 categories: [R, theory]
-image: featured.jpeg
+image: cover.jpg
 execute:
   eval: false
 ---
+
+::: {.callout-note}
+## TL;DR
+Across five years of NHTSA data (2015–2019), **Austin and Boston** experience 4×–7× more traffic fatalities per million than Chicago, Detroit, and NYC — largely driven by non-motor-vehicle and angle collisions. Circular regression models show **drunk-driving fatalities peak near 1 AM** across every city, whereas **sober fatalities peak between 5 PM and 9 PM**.
+:::
 
 This week I will explore traffic fatalities in several US cities, and analyze the differences in the data.
 
 ## Exploring the data
 
 The data was obtained from the National Highway Traffic Safety Administration (NHTSA). You can download the data from their website and clean it for this analysis using the following script.
+
+<details class="code-fold">
+<summary>Show R code (NHTSA download &amp; cleaning pipeline)</summary>
 
 ```r
 library(data.table)
@@ -124,9 +132,14 @@ accident <- df$accident %>%
   filter(CITY != "SF")
 ```
 
+</details>
+
 ## Discrepancies in Traffic Fatalities
 
-Figure 1 below shows that even when we control for population size, Austin and Boston have several multiples more (4x - 7x) in traffic fatalities in comparison to other comparable cities.
+Figure 1 below shows that even when we control for population size, Austin and Boston have several multiples more (4×–7×) traffic fatalities compared to comparable cities.
+
+<details class="code-fold">
+<summary>Show R code (Figure 1: fatalities per million)</summary>
 
 ```r
 accident %>%
@@ -150,9 +163,14 @@ accident %>%
   scale_color_uchicago()
 ```
 
+</details>
+
 ![Figure 1: Traffic Fatalities per Million by City over Time](figures/traffic_fatalities-1.png){fig-align="center" .legacy-light-plot}
 
-Looking at the data more closely, we find evidence that Austin and Boston's higher traffic fatalities seem to be driven by increases in Non-Motor Vehicles and [at an] Angle accidents in comparison to those of other cities.
+Looking at the data more closely, Austin and Boston's higher traffic fatalities appear driven by increases in Non-Motor Vehicle and Angle collisions compared to other cities.
+
+<details class="code-fold">
+<summary>Show R code (Figure 2: collision types over time)</summary>
 
 ```r
 collisions <- accident %>%
@@ -193,9 +211,14 @@ collisions %>%
         legend.position = "bottom")
 ```
 
+</details>
+
 ![Figure 2: Traffic Fatalities per Million by Collision Type per City over Time](figures/collision_types-1.png){fig-align="center" .legacy-light-plot}
 
-Figure 3 shows that the intuition from figure 2 is both statistically significant as well as significant from a public health perspective. Non-Motor Vehicle deaths account for an increase of 60 more traffic fatalities per million each year on average, above the already-high rate of head-on traffic fatalities in Detroit. More explicitly, on average, 44 more Bostonians and 55 more Austinites die from Non-Motor Vehicle accidents in comparison to those of a similar city such as Detroit according to this model.
+Figure 3 shows that the intuition from Figure 2 is both statistically significant and significant from a public health perspective. Non-Motor Vehicle deaths account for an increase of 60 more traffic fatalities per million each year on average, above the already-high rate of head-on traffic fatalities in Detroit. More explicitly, on average, 44 more Bostonians and 55 more Austinites die from Non-Motor Vehicle accidents compared to a similar city such as Detroit according to this model.
+
+<details class="code-fold">
+<summary>Show R code (Figure 3: collision-type regression estimates)</summary>
 
 ```r
 collisions %>%
@@ -228,6 +251,8 @@ collisions %>%
   scale_color_uchicago()
 ```
 
+</details>
+
 ![Figure 3: Collision Type Regression Estimates](figures/collision_types_reg-1.png){fig-align="center" .legacy-light-plot}
 
 ## What external factors may be driving traffic fatalities?
@@ -243,6 +268,9 @@ Let's start with the response time from accident to hospital.
 ### Time to Hospital
 
 Austin and Boston have a similar response time distribution to other cities. In short, there is no evidence that slower response time is driving traffic fatalities.
+
+<details class="code-fold">
+<summary>Show R code (Figure 4: response time)</summary>
 
 ```r
 accident %>%
@@ -265,11 +293,16 @@ accident %>%
   scale_fill_uchicago()
 ```
 
+</details>
+
 ![Figure 4: Hospital response time by City](figures/unnamed-chunk-1-1.png){fig-align="center" .legacy-light-plot}
 
 ### Disentangling poor visibility vs drunk driving
 
-The next couple of auxiliary hypotheses are difficult to disentangle as many traffic fatalities caused by poor visibility and/or drunk driving happen at night. In fact, 37% of traffic fatalities that happen between 10:00pm - 4:59am included a drunk driver in the dataset, while only 12% of traffic fatalities during 5:00am to 9:59pm included a drunk driver.
+The next couple of auxiliary hypotheses are difficult to disentangle as many traffic fatalities caused by poor visibility and/or drunk driving happen at night. In fact, 37% of traffic fatalities between 10:00 PM and 4:59 AM involved a drunk driver in the dataset, compared with 12% during 5:00 AM to 9:59 PM.
+
+<details class="code-fold">
+<summary>Show R code (Figure 5: day/night vs. sober/drunk)</summary>
 
 ```r
 accident %>%
@@ -299,9 +332,14 @@ accident %>%
   facet_grid(drunk~night)
 ```
 
+</details>
+
 ![Figure 5: Day/Night vs Sober/Drunk Fatalities](figures/unnamed-chunk-2-1.png){fig-align="center" .legacy-light-plot}
 
 The plot above indicates that Austin and Boston's increased fatalities per million appear to be driven more by sober and night-time fatalities than day-time or drunk fatalities. This is an imbalance problem as the rate of sober crashes is likely to be much higher than the rate of drunk crashes. Given this data limitation, we can look at the distribution of rates of day/night and drunk/sober traffic fatalities within each city.
+
+<details class="code-fold">
+<summary>Show R code (Figure 6: within-city histogram)</summary>
 
 ```r
 accident %>%
@@ -336,11 +374,16 @@ accident %>%
   theme(axis.text.x = element_text(angle = 45, hjust = 1))
 ```
 
+</details>
+
 ![Figure 6: Day/Night and Sober/Drunk Histogram per City](figures/unnamed-chunk-3-1.png){fig-align="center" .legacy-light-plot}
 
-As shown in fig 6, sober traffic fatalities account for 70% - 85% of all traffic fatalities in each city. It is worth noting that NYC's night-time and drunk traffic fatalities are less than 10% of their total traffic fatalities where in other cities, that proportion varies from 15% - 25%. There is not much differentiating Austin and Boston from the other cities other than their rates of sober traffic fatalities are equally distributed between day-time and night-time. Other cities have a 5% - 10% spread between day-time and night-time fatalities conditional on that the fatality had no drunk drivers.
+As shown in Figure 6, sober traffic fatalities account for 70%–85% of all traffic fatalities in each city. Notably, NYC's night-time drunk traffic fatalities are under 10% of its total, whereas other cities range from 15%–25%. Austin and Boston differ mainly in that their sober traffic fatalities are split evenly between daytime and nighttime; other cities show a 5%–10% spread conditional on no drunk driver being involved.
 
-To continue exploring the relationship between day/night and drunk/sober traffic fatalities in each city, we'll first need to look at the hourly traffic fatalities per million by city. We can build this analysis by counting the number of traffic fatalities in each city by the hour throughout each year, divide by population per million to get a rate, and then average across the different years in each city.
+To continue exploring the relationship between day/night and drunk/sober traffic fatalities in each city, we'll first look at hourly traffic fatalities per million by city — counting fatalities by hour each year, normalizing by population (per million), and averaging across years.
+
+<details class="code-fold">
+<summary>Show R code (Figure 7: hourly fatalities per million)</summary>
 
 ```r
 hour_analysis <- function(df) {
@@ -379,11 +422,16 @@ hourly_accidents %>%
   grids(linetype = "dashed")
 ```
 
+</details>
+
 ![Figure 7: Yearly Traffic Fatalities per Million by City per Hour](figures/houly_traffic_fatalities-1.png){fig-align="center" .legacy-light-plot}
 
-The data suggests a seasonal hourly trend with a peak in the evening/night for most cities. This would suggest that any sort of rush hour effect is superseded by a visibility or night life effect. Ignoring the seasonal hourly trend, Austin and Boston have an order of magnitude higher traffic fatalities per million. Additionally, Austin and Boston have a much higher difference in traffic fatalities per million between night and day than other cities. That is, night-time driving in Austin and Boston (as compared to day-time driving) corresponds to a much higher number of fatalities than for other cities. Even if Austin and Boston managed to reduce the incidence of their night traffic fatalities to the level of their day traffic fatalities, they would still be an order of magnitude above the peaks of Detroit, Chicago, or NYC. Austin and Boston have the worst incidences of night traffic fatalities, but this only accounts for 50% of the increased number of traffic fatalities when compared to other cities.
+The data suggests a seasonal hourly trend peaking in the evening/night for most cities, implying visibility or nightlife outweighs rush-hour effects. Even ignoring that cycle, Austin and Boston run far higher per million, with a wider gap between night and day — though reducing their nighttime rate to daytime levels would account for only half the gap above Detroit, Chicago, and NYC.
 
-Since there are many more sober traffic fatalities per million in the data set, to adequately compare between sober and drunk driving fatalities, we can find the percent of hourly traffic fatalities per million per sober fatalities and per drunk driving fatalities. Afterwards, we will be able to directly compare the amplitudes between each city and within each city.
+Because there are far more sober fatalities overall, we normalize hourly counts into conditional percentages within sober and drunk-driving crashes separately so we can compare amplitudes directly across cities.
+
+<details class="code-fold">
+<summary>Show R code (Figure 8: conditional hourly share)</summary>
 
 ```r
 drunk <- accident %>%
@@ -438,13 +486,18 @@ rbind(ave_drunk, ave_sober) %>%
   theme(legend.position = "bottom")
 ```
 
+</details>
+
 ![Figure 8: Hourly Conditional Percentage — Drunk vs. Sober Drivers](figures/sober_vs_drunk_hourly-1.png){fig-align="center" .legacy-light-plot}
 
-Controlling for the size of drunk and sober traffic fatalities, most drunk driving traffic fatalities per million occur just after midnight with a trough during the day. Unlike drunk traffic fatalities, sober traffic fatalities have a very minor, if any, hourly seasonal trend. In other words, there does not appear to be an increase in traffic fatalities during the night in most cities. With the following regression we can estimate statistical differences in seasonality of hourly traffic fatalities, as well as when they peak.
+Controlling for total drunk and sober counts, drunk-driving fatalities peak just after midnight with a daytime trough, whereas sober fatalities show a much milder hourly cycle. With the following cyclical regression we can estimate differences in both seasonality amplitude and peak hour:
 
-$$\text{Fatalities}_{\text{city}, \text{drunk}} \sim A_{\text{city}, \text{drunk}} \cos(\text{Hour}_{\text{city},\text{drunk}} - D_{\text{city}, \text{drunk}})$$
+$$\text{Fatalities}_{\text{city}, \text{drunk}} \sim A_{\text{city}, \text{drunk}} \cos\left(\frac{2\pi}{24}\text{Hour}_{\text{city},\text{drunk}} - D_{\text{city}, \text{drunk}}\right)$$
 
-Through a bootstrapped model, we can find estimates of $A_{\text{city},\text{drunk}}$ and $D_{\text{city},\text{drunk}}$ and compare the rates of fatalities within cities (sober vs drunk) and between cities (Chicago vs Austin).
+Through a bootstrapped model, we can estimate $A_{\text{city},\text{drunk}}$ and $D_{\text{city},\text{drunk}}$ and compare rates within cities (sober vs. drunk) and between cities (Chicago vs. Austin).
+
+<details class="code-fold">
+<summary>Show R code (bootstrapped cyclical NLS model)</summary>
 
 ```r
 fit_nls_on_bootstrap_drunk <- function(split) {
@@ -499,6 +552,8 @@ bootstrap_model_drunk <- function(df) {
                             term == "D52" ~ "D_NYC_drunk"))
 }
 ```
+
+</details>
 
 #### Amplitude of Hourly Traffic Fatalities
 

@@ -9,12 +9,20 @@ title-block-banner: false
 
 [&larr; Back to Labs](../index.html) &nbsp;&middot;&nbsp; [Read the original write-up &rarr;](../../blog/riddler-express-markov-streets/index.html)
 
-In **Riddler City**, you start driving **North**. At every intersection you flip a fair coin: turn left (90° counter-clockwise) or turn right (90° clockwise). After $n$ intersections, what is the probability you are heading North, East, South, or West?
+In **Riddler City**, you start driving **North**. At every intersection you randomly choose a turn — either **Standard** (50% left / 50% right) or **Extra Credit** (⅓ left / ⅓ right / ⅓ straight). After $n$ intersections, what is the probability you are heading North, East, South, or West?
 
 Use the controls below to compare the **exact Markov chain distribution** against a **live Monte Carlo simulation** running directly in your browser (no server required).
 
 ```{ojs}
 //| echo: false
+viewof mode = Inputs.radio(
+  ["Standard (50% L / 50% R)", "Extra Credit (⅓ L / ⅓ R / ⅓ Straight)"],
+  {
+    value: "Standard (50% L / 50% R)",
+    label: "Turn rule"
+  }
+)
+
 viewof steps = Inputs.range([1, 30], {
   value: 10,
   step: 1,
@@ -32,16 +40,27 @@ viewof seed = Inputs.button("Re-simulate walks")
 
 ```{ojs}
 //| echo: false
+isExtra = mode.startsWith("Extra Credit")
+
 exactDist = {
   // States: 0=North, 1=East, 2=South, 3=West
   let p = [1, 0, 0, 0];
   for (let i = 0; i < steps; i++) {
-    p = [
-      0.5 * (p[1] + p[3]),
-      0.5 * (p[0] + p[2]),
-      0.5 * (p[1] + p[3]),
-      0.5 * (p[0] + p[2])
-    ];
+    if (isExtra) {
+      p = [
+        (p[0] + p[1] + p[3]) / 3,
+        (p[1] + p[0] + p[2]) / 3,
+        (p[2] + p[1] + p[3]) / 3,
+        (p[3] + p[0] + p[2]) / 3
+      ];
+    } else {
+      p = [
+        0.5 * (p[1] + p[3]),
+        0.5 * (p[0] + p[2]),
+        0.5 * (p[1] + p[3]),
+        0.5 * (p[0] + p[2])
+      ];
+    }
   }
   return p;
 }
@@ -51,14 +70,20 @@ simResult = {
   const counts = [0, 0, 0, 0];
   // Track one sample trajectory for visualization
   const path = [{x: 0, y: 0, step: 0}];
-  let sx = 0, sy = 0, sdir = 0;
+  let sx = 0, sy = 0;
   const dx = [0, 1, 0, -1];
   const dy = [1, 0, -1, 0];
 
   for (let t = 0; t < trials; t++) {
     let dir = 0;
     for (let i = 0; i < steps; i++) {
-      const turn = Math.random() < 0.5 ? 3 : 1; // left (-1 mod 4) or right (+1)
+      let turn;
+      if (isExtra) {
+        const r = Math.random();
+        turn = r < 1/3 ? 3 : r < 2/3 ? 0 : 1; // left, straight, or right
+      } else {
+        turn = Math.random() < 0.5 ? 3 : 1; // left (-1 mod 4) or right (+1)
+      }
       dir = (dir + turn) % 4;
       if (t === 0) {
         sx += dx[dir];
@@ -81,7 +106,11 @@ comparison = labels.flatMap((dir, i) => [
   {direction: dir, method: "Monte Carlo", probability: simResult.probs[i]}
 ])
 
-md`**After ${steps} intersections** (${steps % 2 === 0 ? "even" : "odd"}): Exact P(North) = **${(exactDist[0] * 100).toFixed(1)}%**, Simulated P(North) = **${(simResult.probs[0] * 100).toFixed(1)}%** (parity forces ${steps % 2 === 0 ? "East/West to 0%" : "North/South to 0%"}!).`
+summaryNote = isExtra
+  ? `driving straight breaks parity, so all four headings converge rapidly toward **25.0%** (exact at n = 10 is **25.001%** = 4,921 / 19,683).`
+  : `parity forces ${steps % 2 === 0 ? "East/West to 0%" : "North/South to 0%"}!`
+
+md`**After ${steps} intersections** (${isExtra ? "Extra Credit" : (steps % 2 === 0 ? "even" : "odd")}): Exact P(North) = **${(exactDist[0] * 100).toFixed(isExtra && steps >= 8 ? 3 : 1)}%**, Simulated P(North) = **${(simResult.probs[0] * 100).toFixed(1)}%** (${summaryNote})`
 ```
 
 ```{ojs}

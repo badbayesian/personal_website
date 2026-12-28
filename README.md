@@ -1,8 +1,8 @@
 # badbayesian's Blog
 
-Live site: [badbayesian.io](https://badbayesian.io)
+Live site: [badbayesian.com](https://badbayesian.com)
 
-Built with [Quarto](https://quarto.org/) using a custom **Hybrid Editorial + Visual Card** theme (**T1 · Ruby & Gold** (Lush Viridian Dark / Racing Green Velvet Light), `Newsreader` + `Inter` + `JetBrains Mono`), deployed to **Cloudflare Pages** via GitHub Actions with optional isolated homelab demos on `labs.badbayesian.io` and self-hosted **Umami** analytics.
+Built with [Quarto](https://quarto.org/) using a custom **Hybrid Editorial + Visual Card** theme (**T1 · Ruby & Gold** (Lush Viridian Dark / Racing Green Velvet Light), `Newsreader` + `Inter` + `JetBrains Mono`), deployed to **Cloudflare Pages** via GitHub Actions with optional isolated homelab demos on `labs.badbayesian.com` and self-hosted **Umami** analytics.
 
 ## Local Preview
 
@@ -41,7 +41,7 @@ Dual-weight **Skewed Heavy-Tail** mark system (`R1` hollow editorial rail + `R5`
 - **Extended brand kit (`assets/brand/`):**
   - Colorway & print marks: `mark-dark.svg`, `mark-light.svg`, `mark-mono-dark.svg`, `mark-mono-light.svg`
   - Wordmark lockups: `lockup-horizontal-dark.svg`, `lockup-horizontal-light.svg`, `lockup-stacked-dark.svg`
-  - Sub-brands: `subbrand-labs.svg` (`labs.badbayesian.io`), `subbrand-analytics.svg` (`analytics.badbayesian.io`)
+  - Sub-brands: `subbrand-labs.svg` (`labs.badbayesian.com`), `subbrand-analytics.svg` (`analytics.badbayesian.com`)
   - Social avatars: `avatar-circle.svg`, `avatar-512.png`
 
 ## Phase 2 Homelab Blueprints

@@ -1,21 +1,27 @@
 ---
-title: "Washington DC, the 51th state?"
+title: "Washington DC, the 51st state?"
 author: "Daniel Silva-Inclan"
 date: "2020-07-06"
 date-modified: "2020-07-06"
-description: "538's Riddler Classic, with DC's potential statehood and interactive Census tract maps in mind."
+description: "FiveThirtyEight's Riddler Classic, with DC's potential statehood and interactive Census tract maps in mind."
 categories: [R, The Riddler]
-image: featured.png
+image: cover.jpg
 code-fold: false
 execute:
   eval: false
 ---
 
+::: {.callout-note}
+## TL;DR
+Interactive 2018 Census tract maps reveal Washington, DC's sharp geographic divides in income, poverty, and demographics — context for the statehood debate — followed by the Riddler Classic solution: after 50, the next integer $N$ that is twice a square with $N+1$ centered pentagonal is **$N = 16,200$** ($N+1 = 16,201$).
+:::
+
 ```{=html}
 <style>
 #cf {
   position: relative;
-  height: 481px;
+  aspect-ratio: 650 / 481;
+  height: auto;
   max-width: 650px;
   width: 100%;
   margin: 1.5rem auto;
@@ -47,6 +53,9 @@ execute:
 
 This week's Riddler Classic is inspired by the House's passage of legislation to make DC the 51st US state. The Riddler's prompt holds a special place in my heart, as someone both born and raised in Washington, DC. I still have my (202) - cell number. You can skip down to [here](#answer) for my answer to the Riddler Classic or keep reading for some brief context about DC.
 
+<details class="code-fold">
+<summary>Show R map code</summary>
+
 ```r
 library(leaflet)
 library(tigris)
@@ -63,6 +72,8 @@ DC_sf %>%
               color = "black") %>%
   widgetframe::frameWidget()
 ```
+
+</details>
 
 ```{=html}
 <div class="widget-frame">
@@ -110,7 +121,7 @@ As with many issues of wealth in the US, it is unsurprising that the income segr
 </div>
 ```
 
-African Americans have a long history in DC with many struggles that continue to this day. You can read a brief history of African Americans in DC by Historian Dr. Marya Annette McQuirter [here](https://www.culturaltourismdc.org/portal/a-brief-history-of-african-americans-in-washington-dc). While much progress has happened in DC, there is still much work to do.
+African Americans have a long history in DC with many struggles that continue to this day. You can read more about historian Dr. Marya Annette McQuirter's work — including the *African American Heritage Trail Guide, Washington, DC* — on [maryamcquirter.com](https://maryamcquirter.com). While much progress has happened in DC, there is still much work to do.
 
 ![Black lives matter](blm.png){fig-align="center"}
 
@@ -148,7 +159,7 @@ head(pen_numbers, n = 10)
 ##  [1]   1   6  16  31  51  76 106 141 181 226
 ```
 
-Here are the first 10 centered pentagonal numbers. With this information we can look at which of the centered pentagonal numbers ($N+1$) are one more than a number which its half is square ($N=2S$ and $S$ is a square number). I am using integer truncation (i.e. round to lowest integer) to verify if $S$ is actually a square number.
+Here are the first 10 centered pentagonal numbers. With this information we can look at which of the centered pentagonal numbers ($N+1$) are one more than twice a square number ($N = 2S$, where $S$ is a perfect square). I am using integer truncation (i.e. round to lowest integer) to verify if $S$ is actually a square number.
 
 ```r
 g <- function(x) {
@@ -167,4 +178,4 @@ stars[!is.na(stars)]
 
 It looks like there aren't too many numbers with this property. Out of 100,000 potential candidates, there are only 5 and the numbers grow exponentially in size. A better mathematician may deduce why there are exponential gaps between the numbers. For now, I will answer the riddle with my answer of $N+1 = 16201 \implies N = 16200$.
 
-If you want to see how the plots were created, check out the [GitHub page for this post](https://github.com/badbayesian/personal_website/blob/master/content/post/2020-07-06-Washington-DC-the-51th-state/index.Rmd) or view [flags.R](flags.R).
+If you want to see how the plots were created, check out the [GitHub folder for this post](https://github.com/badbayesian/personal_website/tree/master/blog/taxation-without-representation) or view [flags.R](flags.R).

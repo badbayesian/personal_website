@@ -25,7 +25,7 @@ listing:
     <div class="bb-actions">
       <a class="bb-btn-primary" href="blog/index.html">Browse Articles</a>
       <a class="bb-btn-secondary" href="labs/index.html">Explore Labs &rarr;</a>
-      <a class="bb-btn-secondary" href="resume/resume.pdf" data-umami-event="resume-pdf-download">Resume (PDF)</a>
+      <a class="bb-btn-secondary" href="resume/index.html">Resume</a>
     </div>
   </div>
   <div class="bb-featured-lab">
@@ -55,7 +55,7 @@ listing:
 <div class="bb-info-card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem;">
   <div>
     <h4 style="margin-bottom:0.25rem;">Layered Interactivity: Browser WASM + Isolated Homelab Demos</h4>
-    <p style="color: var(--kilim-muted);">Lightweight explorers run right inside your browser via Observable JS &amp; marimo WASM. Heavier compute and AI demos run inside isolated Docker containers on <code>labs.badbayesian.io</code>.</p>
+    <p style="color: var(--kilim-muted);">Lightweight explorers run right inside your browser via Observable JS &amp; marimo WASM. Heavier compute and AI demos run inside isolated Docker containers on <code>labs.badbayesian.com</code>.</p>
   </div>
   <a class="bb-btn-secondary" href="labs/index.html">Open Labs Showcase &rarr;</a>
 </div>

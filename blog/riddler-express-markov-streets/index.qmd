@@ -5,18 +5,23 @@ date: "2020-06-29"
 date-modified: "2020-06-29"
 description: "Solving 538's Riddler Express about driving randomly through a city grid using two methods: Markov chains and simulation study."
 categories: [python, theory, The Riddler]
-image: featured.png
+image: cover.jpg
 code-fold: false
 execute:
   eval: false
 ---
 
-::: {.callout-tip}
-## Try the Interactive Companion
-Play with intersection counts and compare exact Markov transition powers against live Monte Carlo walks in the [Markov Streets Live Simulator](../../labs/markov-streets-explorer/index.html) right in your browser.
+::: {.callout-note}
+## TL;DR
+Modeling turns as a 4-state Markov chain gives exact answers directly via matrix powers $A^{10}$: **$0.5$** after 10 intersections under the standard left/right rule, and **$\frac{4,921}{19,683} \approx 0.25001$** in the ⅓ left / ⅓ right / ⅓ straight Extra Credit.
 :::
 
-This week, I will solve [538's riddler express](https://fivethirtyeight.com/features/can-you-connect-the-dots/) using two methods: math, and simulation study.
+::: {.callout-tip}
+## Try the Interactive Companion
+Play with intersection counts and compare exact Markov transition powers against live Monte Carlo walks in the [Markov Streets Live Simulator](../../labs/markov-streets-explorer/index.html) — now supporting **both Standard and Extra Credit modes** right in your browser.
+:::
+
+This week, I will solve [FiveThirtyEight's Riddler Express](https://fivethirtyeight.com/features/can-you-connect-the-dots/) using two methods: math and simulation study.
 
 ## Riddler Express
 
@@ -42,9 +47,9 @@ There is one more property we need to invoke before we can answer the question. 
 
 $A^n =$ the probability that the driver will end up facing direction $x$ given the driver started with direction $y$ after driving through $n$ intersections.
 
-It's worth noting that we are doing matrix multiplication as opposed to element by element multiplication. In python, `A^n` is element by element multiplication while `np.linalg.matrix_power(A, 10)` is matrix multiplication.
+It's worth noting that we are doing matrix multiplication as opposed to element-by-element multiplication. In Python, `A^n` is bitwise XOR (and `A**n` is element-wise power), while `np.linalg.matrix_power(A, 10)` computes the matrix power $A^{10}$.
 
-We can calculate $A^n$ in python as:
+We can calculate $A^n$ in Python as:
 
 ```python
 import numpy as np
@@ -100,13 +105,13 @@ np.linalg.matrix_power(B, 10)
 
 Again, we have set up the transition matrix such that the top-left position is the probability of facing North after 10 steps given the driver started facing North.
 
-That answer is exactly ~~0.25~~, $0.2500127 = \frac{4,921}{19,683}$.
+The answer is ~~0.25~~, more precisely $0.2500127 = \frac{4,921}{19,683}$.
 
 ## Simulation Study — with Python
 
 Let's say fancy math isn't your thing, and you want to actually simulate the experiments. In that case, we take similar ideas of state and flow to design our program.
 
-~~Since we care about the state of the driver, we can create a class...~~ While it might be easy to think we need a class, we can actually answer the specific question with just a couple of functions. We can simply store the current direction of the driver as a variable within the function and just return it at the end. While we lose access to the direction of the driver during the experiment, the question at hand only cares about the end result. This allows us to write very succinct and readable python code.
+~~Since we care about the state of the driver, we can create a class...~~ While it might be easy to think we need a class, we can actually answer the specific question with just a couple of functions. We can simply store the current direction of the driver as a variable within the function and just return it at the end. While we lose access to the direction of the driver during the experiment, the question at hand only cares about the end result. This allows us to write very succinct and readable Python code.
 
 ```python
 import random

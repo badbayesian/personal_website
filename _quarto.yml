@@ -37,7 +37,7 @@ execute:
 website:
   title: "badbayesian"
   description: "Quantitative essays, reproducible notebooks, and interactive simulations by Daniel Silva-Inclan."
-  site-url: "https://badbayesian.io"
+  site-url: "https://badbayesian.com"
   favicon: "assets/images/bb-favicon.svg"
   image: "assets/images/og-card.jpg"
   open-graph: true

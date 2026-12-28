@@ -1,0 +1,183 @@
+---
+title: "Cranberry Sauce Table Simulator"
+subtitle: "An interactive zero-server companion to the Riddler-winning cranberry sauce post."
+date: "2026-12-28"
+toc: false
+code-fold: false
+title-block-banner: false
+---
+
+[&larr; Back to Labs](../index.html) &nbsp;&middot;&nbsp; [Read the original write-up &rarr;](../../blog/passing-along-the-cranberry-sauce/index.html)
+
+You and $N - 1$ guests sit around a circular Thanksgiving table. You start at seat `0` holding the cranberry sauce. Each turn, whoever holds it passes it randomly to their left or right neighbor with equal probability until every guest has received it at least once.
+
+Surprising result: **every other guest ($1 \dots N - 1$) is equally likely to be last**, with exact probability $\frac{1}{N - 1}$. Run live simulations in your browser below to watch it converge!
+
+```{ojs}
+//| echo: false
+viewof guests = Inputs.range([4, 30], {
+  value: 20,
+  step: 1,
+  label: "Guests at table (N)"
+})
+
+viewof trials = Inputs.range([100, 10000], {
+  value: 3000,
+  step: 100,
+  label: "Simulated meals"
+})
+
+viewof seed = Inputs.button("Re-simulate")
+```
+
+```{ojs}
+//| echo: false
+sim = {
+  seed; // re-run on button click
+  const lastCounts = new Array(guests).fill(0);
+  let sampleOrder = new Array(guests).fill(0);
+  let sampleSteps = 0;
+  let sampleLast = 0;
+
+  for (let t = 0; t < trials; t++) {
+    const visited = new Uint8Array(guests);
+    visited[0] = 1;
+    let count = 1;
+    let pos = 0;
+    let steps = 0;
+    const order = t === 0 ? new Array(guests).fill(0) : null;
+    if (order) order[0] = 1;
+
+    while (count < guests) {
+      pos = (pos + (Math.random() < 0.5 ? -1 : 1) + guests) % guests;
+      steps++;
+      if (!visited[pos]) {
+        visited[pos] = 1;
+        count++;
+        if (order) order[pos] = count;
+      }
+    }
+    lastCounts[pos]++;
+    if (t === 0) {
+      sampleOrder = order;
+      sampleSteps = steps;
+      sampleLast = pos;
+    }
+  }
+
+  const exact = 1 / (guests - 1);
+  const bars = [];
+  for (let s = 1; s < guests; s++) {
+    bars.push({ seat: s, probability: lastCounts[s] / trials });
+  }
+  const probs = bars.map(d => d.probability);
+  const minP = Math.min(...probs);
+  const maxP = Math.max(...probs);
+
+  const tableNodes = [];
+  for (let s = 0; s < guests; s++) {
+    const angle = -Math.PI / 2 + (2 * Math.PI * s) / guests;
+    const role = s === 0 ? "Start (Seat 0)" : s === sampleLast ? "Last Guest" : "Visited";
+    tableNodes.push({
+      seat: s,
+      x: Math.cos(angle),
+      y: Math.sin(angle),
+      order: sampleOrder[s],
+      role
+    });
+  }
+
+  return { exact, bars, minP, maxP, tableNodes, sampleSteps, sampleLast };
+}
+
+md`**With ${guests} guests:** Exact uniform probability = **${(sim.exact * 100).toFixed(2)}%** ($1/${guests - 1}$) per seat. Across **${trials.toLocaleString()}** simulated meals, seats 1–${guests - 1} ranged from **${(sim.minP * 100).toFixed(2)}%** to **${(sim.maxP * 100).toFixed(2)}%**. Sample meal below finished at **seat ${sim.sampleLast}** in **${sim.sampleSteps} passes**.`
+```
+
+### Simulated Probability Each Seat Is Last
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 300,
+  marginLeft: 56,
+  marginBottom: 42,
+  x: { label: "Seat number (seat 0 starts with sauce)" },
+  y: {
+    label: "Probability last",
+    percent: true,
+    grid: true,
+    domain: [0, Math.max(sim.exact * 1.65, sim.maxP * 1.15)]
+  },
+  marks: [
+    Plot.barY(sim.bars, {
+      x: "seat",
+      y: "probability",
+      fill: "var(--kilim-c3)",
+      tip: true
+    }),
+    Plot.ruleY([sim.exact], {
+      stroke: "var(--kilim-pri)",
+      strokeWidth: 2.5,
+      strokeDasharray: "6 4"
+    }),
+    Plot.text([{ x: guests - 1, y: sim.exact }], {
+      x: "x",
+      y: "y",
+      text: () => `Exact 1/${guests - 1}`,
+      dy: -10,
+      dx: -26,
+      fill: "var(--kilim-pri)",
+      fontWeight: "700"
+    }),
+    Plot.ruleY([0])
+  ],
+  style: {
+    background: "transparent",
+    fontSize: "13px"
+  }
+})
+```
+
+### One Sample Meal Around the Table
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 350,
+  aspectRatio: 1,
+  x: { domain: [-1.25, 1.25], axis: null },
+  y: { domain: [-1.25, 1.25], axis: null },
+  color: {
+    legend: true,
+    domain: ["Start (Seat 0)", "Visited", "Last Guest"],
+    range: ["var(--kilim-pri)", "var(--kilim-c3)", "var(--kilim-c2)"]
+  },
+  marks: [
+    Plot.line(
+      [...sim.tableNodes, sim.tableNodes[0]],
+      { x: "x", y: "y", stroke: "var(--kilim-line)", strokeWidth: 2 }
+    ),
+    Plot.dot(sim.tableNodes, {
+      x: "x",
+      y: "y",
+      fill: "role",
+      stroke: "var(--kilim-bg)",
+      strokeWidth: 2,
+      r: d => (d.role === "Visited" ? 11 : 14),
+      title: d => `Seat ${d.seat} (${d.role})\nFirst received: #${d.order} of ${guests}`
+    }),
+    Plot.text(sim.tableNodes, {
+      x: "x",
+      y: "y",
+      text: d => String(d.seat),
+      fill: d => (d.role === "Visited" ? "#0E2B23" : "#FAF4E8"),
+      fontSize: 10,
+      fontWeight: "700"
+    })
+  ],
+  style: {
+    background: "transparent",
+    fontSize: "13px"
+  }
+})
+```

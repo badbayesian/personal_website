@@ -14,7 +14,7 @@ listing:
 ::: {.callout-note}
 ## Layered Interactivity Architecture
 - **Browser-side first (`OJS` / `marimo WASM`):** Instant, zero-server interactive explorers embedded right inside posts or hosted on Cloudflare Pages — no cold starts, no homelab exposure.
-- **Isolated homelab compute (`labs.badbayesian.io`):** When an experiment needs large datasets, native C/Numba solvers, or local GPU/Ollama inference, it runs inside a locked-down, non-root Docker container on a dedicated public network via `cloudflared`.
+- **Isolated homelab compute (`labs.badbayesian.com`):** When an experiment needs large datasets, native C/Numba solvers, or local GPU/Ollama inference, it runs inside a locked-down, non-root Docker container on a dedicated public network via `cloudflared`.
 :::
 
 ::: {#labs-grid}

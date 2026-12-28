@@ -1,8 +1,9 @@
-# Phase 2 Blueprint: Isolated Polyglot Demo Template for labs.badbayesian.io
+# Phase 2 Blueprint: Isolated Polyglot Demo Template for labs.badbayesian.com
 # Copy this folder per interactive server demo (marimo, PyShiny, Streamlit, or FastAPI).
 # Prerequisites:
 #   docker network create --driver bridge public-labs
-# Route <demo>.labs.badbayesian.io -> http://<service-name>:<port> via cloudflared attached to `public-labs`.
+# Route <demo>.labs.badbayesian.com -> http://<service-name>:<port> via a dedicated /cloudflared-labs container attached to `public-labs` (separate from `tunnel_public` and private homelab stacks).
+# Pair with a Cloudflare WAF rate-limit rule on `*.labs.badbayesian.com`.
 # DO NOT attach this network to internal homelab stacks (Home Assistant, Immich, Paperless, Portainer).
 
 services:

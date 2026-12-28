@@ -5,11 +5,16 @@ date: "2020-06-23"
 date-modified: "2020-06-23"
 description: "The issue with out-of-the-box sampling methods and how a bit of theory can protect from biased sampling."
 categories: [sampling, theory, R]
-image: featured.png
+image: cover.jpg
 bibliography: ref.bib
 execute:
   eval: false
 ---
+
+::: {.callout-note}
+## TL;DR
+Sampling uniformly on spherical angles $(\theta, \phi)$ clusters points tightly near the north and south poles because surface area shrinks as $dA = \sin(\phi)\,d\phi\,d\theta$. Using inverse transform sampling on the polar angle — $X = \arccos(1 - 2U)$ for $U \sim \text{Unif}(0, 1)$ — restores uniform density across the entire sphere.
+:::
 
 Most data scientists rely on out-of-the-box sampling methods such as optimizing with stochastic gradient descent or cross-validating their models. However, these naive sampling methods can sometimes lead data scientists astray with biased results. Luckily, with a little statistical theory and geometry, we can determine when to naively sample, and when we need to be a bit more clever.
 
@@ -32,6 +37,9 @@ $x, y, z$ are all on the surface of the sphere for a constant $r$. I will normal
 ### Naive sampling
 
 Intuitively, one would think sampling uniformly on $\theta$ and $\phi$ would result in the points being uniformly distributed on the sphere. Unfortunately, the points tend to cluster at the north and south poles $(z = \pm 1)$, creating a biased sample. You can interact with the plot below to better see the clustering at the poles.
+
+<details class="code-fold">
+<summary>Show R code (naive 3D sphere sampling)</summary>
 
 ```r
 library(dplyr)
@@ -73,13 +81,15 @@ p_naive <- plot_ly(
 widgetframe::frameWidget(p_naive)
 ```
 
+</details>
+
 ```{=html}
 <div class="widget-frame">
   <iframe src="./widgets/widget_naive_sampling.html" height="430" loading="lazy" title="Naive sampling on Sphere (interactive 3D)"></iframe>
 </div>
 ```
 
-To explain why we get these results, let's look at a 2d circle. While the data is distributed uniformly between the angles $\theta$ and $\phi$, the space between each point is being stretched as the points move away from the center of the circle. The stretching generalizes to higher dimensions as shown previously with the clustering at the poles.
+To explain why we get these results, let's look at a 2D circle. While the data is distributed uniformly between the angles $\theta$ and $\phi$, the space between each point is being stretched as the points move away from the center of the circle. The stretching generalizes to higher dimensions as shown previously with the clustering at the poles.
 
 ![Figure from @Arthur2015](figures/unequal_point_densities.png){fig-align="center" width="60%" .legacy-light-plot}
 
@@ -94,7 +104,7 @@ The marginal area is a function of $\phi$ which implies that the area density of
 
 So how do we de-bias the sample? While there are many different ways to correctly sample, I will use **inverse transform sampling** only because in this example we can derive the CDF and each sample is expensive to obtain. In other conditions, rejection sampling methods such as MCMC may be more appropriate.
 
-We first need to find a suitable pdf. Suppose $v$ is a point on the sphere $S$. We need to construct a pdf such that the probability density is constant throughout the sphere. We can use a couple facts about probability and the sphere's geometry to find $f(v)$.
+We first need to find a suitable PDF. Suppose $v$ is a point on the sphere $S$. We need to construct a PDF such that the probability density is constant throughout the sphere. We can use a couple facts about probability and the sphere's geometry to find $f(v)$.
 
 1. Points can only be sampled on the surface of the sphere.
 $$\iint_S f(v)\, dA = 1$$
@@ -118,9 +128,12 @@ $$F^{-1}(u) = \arccos(1 - 2u)$$
 
 Lastly, we uniformly sample $u$ and transform it based on the inverse CDF above:
 $$U \sim \text{Unif}(0,1)$$
-$$X \sim \arccos(1 - 2U)$$
+$$X = \arccos(1 - 2U)$$
 
-The transformed distribution $X$ will conform to the wanted pdf $f(\phi)$.
+The transformed distribution $X$ will conform to the target PDF $f(\phi)$.
+
+<details class="code-fold">
+<summary>Show R code (uniform 3D sphere sampling)</summary>
 
 ```r
 theta_est <- runif(n, min = 0, max = 2 * pi)
@@ -156,13 +169,15 @@ p2 <- plot_ly(
 widgetframe::frameWidget(p2)
 ```
 
+</details>
+
 ```{=html}
 <div class="widget-frame">
   <iframe src="./widgets/widget_sphere_sampling.html" height="430" loading="lazy" title="Uniform sampling on Sphere (interactive 3D)"></iframe>
 </div>
 ```
 
-### tl;Dr
+## Takeaways
 
 Probability problems routinely go against intuition, even more so at high dimensions. Sometimes machine learning is not enough and you'll need probability theory to carry the day.
 
@@ -172,4 +187,4 @@ Probability problems routinely go against intuition, even more so at high dimens
 </div>
 ```
 
-For an encyclopedic amount of different methods to generate uniformly random points on n-spheres and in n-balls go to [extreme learning](http://extremelearning.com.au/how-to-generate-uniformly-random-points-on-n-spheres-and-n-balls/).
+For an encyclopedic collection of methods to generate uniformly random points on $n$-spheres and in $n$-balls, see Dr. Martin Roberts' *Extreme Learning* guide ([archived copy](https://web.archive.org/web/20230601000000*/http://extremelearning.com.au/how-to-generate-uniformly-random-points-on-n-spheres-and-n-balls/)).

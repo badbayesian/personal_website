@@ -4,8 +4,20 @@
   runtime_class: "bb-pill-2"
   visual_label: "Interactive OJS Sim"
   stack: ["Observable JS", "Plot"]
-  description: "Explore 538's Riddler grid-walk puzzle interactively: compare exact Markov transition powers against live Monte Carlo walks for any number of intersections."
+  description: "Explore FiveThirtyEight's Riddler grid-walk puzzle interactively: compare exact Markov transition powers against live Monte Carlo walks for both Standard and Extra Credit rules."
   href: "markov-streets-explorer/index.html"
+  external: false
+  status: "Live · Zero Server"
+  cta: "Launch →"
+
+- id: cranberry-sauce-simulator
+  title: "Cranberry Sauce Table Simulator"
+  runtime: "OJS · Browser"
+  runtime_class: "bb-pill-2"
+  visual_label: "Interactive OJS Sim"
+  stack: ["Observable JS", "Plot"]
+  description: "Interactive companion to the Riddler-winning cranberry sauce puzzle: simulate circular random walks and watch the last-guest distribution converge to uniform 1/(N-1)."
+  href: "cranberry-sauce-simulator/index.html"
   external: false
   status: "Live · Zero Server"
   cta: "Launch →"
@@ -35,13 +47,13 @@
   cta: "GitHub →"
 
 - id: homelab-docker-slot
-  title: "labs.badbayesian.io (Compute Sandbox)"
+  title: "labs.badbayesian.com (Compute Sandbox)"
   runtime: "Live · Server"
   runtime_class: "bb-pill-3"
   visual_label: "Phase 2 · Docker"
   stack: ["marimo", "FastAPI", "Shiny"]
   description: "Isolated public Docker network on TrueNAS/Portainer behind cloudflared for upcoming heavy optimization solvers, large-dataset apps, and local AI demos."
-  href: "https://github.com/badbayesian/personal_website/tree/quarto-rewrite/infra/labs-template"
+  href: "https://github.com/badbayesian/personal_website/tree/master/infra/labs-template"
   external: true
   status: "Blueprint Ready"
   cta: "Template →"
