@@ -1,8 +1,7 @@
 # Phase 2 Blueprint: Self-hosted Umami Analytics (Hardened for Portainer / TrueNAS)
-# Prerequisites:
-#   docker network create --driver bridge public-dmz
-# Attach cloudflared to `public-dmz` so it can route analytics.badbayesian.io -> http://umami:3000
-# WITHOUT granting Umami any access to Home Assistant, Immich, Paperless, Portainer, or LAN hosts.
+# Uses the existing `tunnel_public` external network attached to `/cloudflared` on `thebutler`
+# so cloudflared can route analytics.badbayesian.io -> http://umami:3000
+# WITHOUT granting Umami any access to Home Assistant, Immich, Paperless, Portainer, Authentik, or LAN hosts.
 
 services:
   umami:
@@ -30,7 +29,7 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - public-dmz
+      - tunnel_public
       - umami-internal
 
   umami-db:
@@ -57,7 +56,7 @@ services:
       - umami-internal
 
 networks:
-  public-dmz:
+  tunnel_public:
     external: true
   umami-internal:
     internal: true
