@@ -15,7 +15,7 @@ title-block-banner: false
       <a href="https://github.com/badbayesian" target="_blank" rel="noopener">github.com/badbayesian</a>
     </p>
     <p style="margin:0.2rem 0 0; font-family:var(--font-monospace); font-size:0.75rem; color:var(--kilim-muted);">
-      Last updated January 17, 2026
+      Last updated December 28, 2026
     </p>
   </div>
   <div class="bb-actions bb-no-print">
@@ -51,15 +51,24 @@ title-block-banner: false
 ```{=html}
 <div class="bb-timeline">
   <div class="bb-tl-item">
-    <h3>Data Engineering Manager <span style="font-weight:400; color:var(--kilim-muted); font-size:0.9rem;">(Aug 2024 – Present)</span></h3>
+    <h3>Senior Data Scientist</h3>
+    <div class="bb-tl-org">Google &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Aug 2026 – Present</div>
+    <ul>
+      <li>Senior Data Scientist (L5) focused on developing AI / ML software in finance.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Data Science Manager <span style="font-weight:400; color:var(--kilim-muted); font-size:0.9rem;">(Jul 2024 – Jul 2026)</span></h3>
     <div class="bb-tl-org">Ernst &amp; Young (EY) &middot; Banking &amp; Capital Markets &middot; Chicago, IL</div>
-    <div class="bb-tl-date">Senior Data Engineer: Jan 2022 – Jul 2024</div>
+    <div class="bb-tl-date">Senior Data Scientist: Jan 2022 – Jul 2024</div>
     <ul>
       <li>Led cross-functional teams to productionize GenAI solutions on Azure/Databricks (AI Foundry, MLflow), delivering RAG document-intelligence and synthetic data pipelines; one showcased at a 3,000+ attendee convention.</li>
       <li>Managed multiple 4–6 person data science/engineering teams building high-volume financial transaction ETL across multiple engagements; owned architecture, development, IaC, CI/CD, and documentation.</li>
       <li>Delivered legacy-to-cloud modernization work coordinating migrations to Databricks/Snowflake using SQL, PySpark, Snowpark, and dbt, sequencing releases to reduce risk.</li>
       <li>Directed stakeholder alignment across Audit, FinOps, Data, and Data Science for a cryptocurrency exchange's IPO audit-readiness, delivering ETL and reconciliation pipelines with clear compliance ownership.</li>
-      <li>Built and scaled internal ML/GenAI tooling (slide generators, time-series pipelines, AI POVs) and mentored teams on adoption; serve on AI &amp; Data hiring committees.</li>
+      <li>Built and scaled internal ML/GenAI tooling (slide generators, time-series pipelines, AI POVs) and mentored teams on adoption; served on AI &amp; Data hiring committees.</li>
     </ul>
   </div>
 

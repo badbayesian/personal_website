@@ -10,8 +10,8 @@ title-block-banner: false
   <div class="bb-avatar-card">
     <img src="../assets/images/avatar.png" alt="Daniel Silva-Inclan" />
     <h2>Daniel Silva-Inclan</h2>
-    <p class="role">Data Engineering Manager</p>
-    <p class="org">EY &middot; Chicago, IL</p>
+    <p class="role">Senior Data Scientist</p>
+    <p class="org">Google &middot; Chicago, IL</p>
     <div class="bb-social-row">
       <a href="https://github.com/badbayesian" target="_blank" rel="noopener">GitHub</a>
       <a href="https://www.linkedin.com/in/daniel-silva-inclan-37845196/" target="_blank" rel="noopener">LinkedIn</a>
@@ -20,7 +20,7 @@ title-block-banner: false
   </div>
   <div>
     <p>Hi, I'm <strong>Daniel Silva-Inclan</strong>. I turn complex analytical, statistical, and engineering challenges into tractable ML, AI, economic, and data platform solutions that scale.</p>
-    <p>At <strong>EY</strong>, I lead cross-functional data science and data engineering teams in Banking &amp; Capital Markets — designing and productionizing GenAI document-intelligence pipelines, synthetic data workflows, and cloud-native ETL platforms on <strong>Databricks</strong>, <strong>Snowflake</strong>, and <strong>Azure</strong>.</p>
+    <p>At <strong>Google</strong>, I work as a Senior Data Scientist developing AI and ML software in finance. Previously at <strong>EY</strong>, I led cross-functional data science and data engineering teams in Banking &amp; Capital Markets — designing and productionizing GenAI document-intelligence pipelines, synthetic data workflows, and cloud-native ETL platforms on <strong>Databricks</strong>, <strong>Snowflake</strong>, and <strong>Azure</strong>.</p>
     <p>My roots are in economic research. At the <strong>International Monetary Fund (IMF)</strong> and the <strong>Becker Friedman Institute</strong> at the University of Chicago, I built parallelized optimization frameworks and differentially private synthetic data tools to make economic modeling faster, more reliable, and reproducible.</p>
     <p>Outside of work, you'll find me tinkering with home automation, self-hosting services on TrueNAS (media, photography, analytics), experimenting with sous-vide and smoker recipes, or climbing the ladder in <em>Age of Empires II: DE</em>.</p>
 
@@ -52,9 +52,18 @@ title-block-banner: false
 ```{=html}
 <div class="bb-timeline">
   <div class="bb-tl-item">
-    <h3>Data Engineering Manager <span style="font-weight:400; color:var(--kilim-muted); font-size:0.95rem;">(prev. Senior Data Engineer)</span></h3>
+    <h3>Senior Data Scientist</h3>
+    <div class="bb-tl-org">Google &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Aug 2026 – Present</div>
+    <ul>
+      <li>Senior Data Scientist (L5) focused on developing AI / ML software in finance.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Data Science Manager <span style="font-weight:400; color:var(--kilim-muted); font-size:0.95rem;">(prev. Senior Data Scientist)</span></h3>
     <div class="bb-tl-org">Ernst &amp; Young (EY) &middot; Chicago, IL</div>
-    <div class="bb-tl-date">Jan 2022 – Present &middot; Manager since Aug 2024</div>
+    <div class="bb-tl-date">Jan 2022 – Jul 2026 &middot; Manager Jul 2024 – Jul 2026</div>
     <ul>
       <li>Led cross-functional teams productionizing GenAI solutions on Azure/Databricks (AI Foundry, MLflow), delivering RAG document-intelligence and synthetic data pipelines — one showcased at a 3,000+ attendee convention.</li>
       <li>Managed multiple 4–6 person data science and engineering teams delivering high-volume financial transaction ETL, owning architecture, IaC, CI/CD, and documentation.</li>
