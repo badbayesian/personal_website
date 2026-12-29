@@ -1,0 +1,908 @@
+---
+title: "Driving Fatalities in the US"
+subtitle: "Pure R Re-Analysis (Side-by-Side Comparison)"
+author: "Daniel Silva-Inclan"
+date: "2021-03-08"
+date-modified: "2026-12-28"
+description: "Re-analyzing NHTSA FARS traffic fatality data (2015–2019) in R across five major US cities with consistent city-proper populations, Poisson GLMs, and circular harmonic regression."
+categories: [R, statistics, theory]
+image: cover.jpg
+comments: false
+search: false
+code-fold: true
+engine: knitr
+execute:
+  eval: true
+  echo: true
+  warning: false
+  message: false
+---
+
+::: {.callout-tip}
+## Side-by-Side Comparison Edition (Pure R)
+This page is the **pure-R executable edition** rendered with `knitr`, `ggplot2`, and `patchwork` (click `</> Code` at top-right to view or download the full `.qmd` source). It reproduces the exact same data fixes and models as the [Python edition](index.html) so you can compare code style and graphics directly.
+:::
+
+::: {.callout-note}
+## TL;DR
+Once NHTSA FARS codes are keyed by composite `(STATE, CITY)` and paired with consistent **US Census city-proper populations** (2015–2019), the ranking flips completely: **Detroit (`170.1/M`) and Austin (`91.7/M`)** lead in annual traffic fatalities per million — **6.6× and 3.5× higher than NYC (`25.9/M`)** — while **Boston (`33.4/M`)** is the second safest. Periodic Poisson GLMs confirm that **drunk-driving fatalities peak near 12:12–1:30 AM** with 13×–25× peak-to-trough swings, whereas **sober fatalities peak between 5:40 PM and 10:43 PM** with much milder cycles (1.4×–3.6×).
+:::
+
+::: {.callout-important}
+## 2026 Audit & Re-Analysis
+While auditing the original 2021 R post, **five bugs** reversed the headline finding:
+
+1. **City-code collision (`CITY` without `STATE`):** GSA city code `120` is shared by Boston, MA (`STATE=25`) and **Las Vegas, NV (`STATE=32`)**. Over 2015–2019, filtering by `CITY` alone attributed **253 Las Vegas fatalities** to Boston alongside Boston's actual **114 fatalities**.
+2. **Mixed metro vs. city-proper denominators:** The 2021 script paired NHTSA city-proper crash counts with *metro-area* populations for Detroit (~3.6M vs. ~675k), Chicago (~9.5M vs. ~2.7M), and NYC (~18.8M vs. ~8.4M), while using *city-proper* populations for Boston (~684k) and Austin (~951k). That deflated Detroit by 5.3× and Chicago by 3.5×.
+3. **Hospital response copy-paste bug & unexamined missingness:** `HOSP_HOUR`/`HOSP_MIN` accidentally copied `ARR_HOUR`/`ARR_MIN` (EMS scene arrival), and elapsed times ignored midnight wraparound. Actual `HOSP_HR`/`HOSP_MN` fields are **0.0% populated in Detroit** and **0.3% populated in Chicago**.
+4. **Full-table `na.omit()`:** Earlier plots dropped crashes missing unrelated EMS timestamps, biasing composition shares away from cities with sparse EMS reporting.
+5. **Model misspecification:** Grouped Gaussian GLMs compared each city's collision type to Detroit's *same* type (not Head-On, as captioned), and zero-intercept cosine NLS fit strictly positive hourly shares. Both are replaced here with **Poisson GLMs** (with `offset(log(pop))`) and **periodic Poisson harmonic regression** with circular bootstrap confidence intervals.
+:::
+
+This post explores five years of NHTSA Fatality Analysis Reporting System (FARS) records (2015–2019) across Detroit, Austin, Chicago, Boston, and New York City — comparing fatal crash rates per capita, collision modes, emergency response reporting, and circadian patterns of sober versus alcohol-involved crashes.
+
+## Data Pipeline & Reproducibility
+
+Every figure and statistic below is generated directly by executing the R code chunks in this document against official [NHTSA FARS](https://www.nhtsa.gov/research-data/fatality-analysis-reporting-system-fars) National CSV archives (`2015–2019`) and [US Census Bureau Vintage 2019 Incorporated Place (`SUMLEV=162`)](https://www2.census.gov/programs-surveys/popest/datasets/2010-2019/cities/totals/) population estimates. Across the five cities, the clean dataset covers **2,730 fatal crashes** and **2,877 fatalities**, with **2,726 crashes (99.9%)** carrying a valid crash hour.
+
+```{r}
+#| label: setup-and-load
+#| code-summary: "Show R code (setup, composite keys, Census populations & FARS loader)"
+
+knitr::opts_chunk$set(dev = "ragg_png", dpi = 180, fig.align = "center")
+
+library(data.table)
+library(dplyr)
+library(tidyr)
+library(purrr)
+library(forcats)
+library(ggplot2)
+library(broom)
+library(scales)
+library(patchwork)
+
+cache_dir <- "/tmp/fars_cache"
+dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+years <- 2015:2019
+city_order <- c("Detroit", "Austin", "Chicago", "Boston", "NYC")
+
+# Composite (STATE FIPS, GSA CITY code) keys -> city name
+city_keys <- tibble(
+  STATE_KEY = c("26", "36", "17", "25", "48"),
+  CITY_KEY  = c("1260", "4170", "1670", "120", "330"),
+  city      = c("Detroit", "NYC", "Chicago", "Boston", "Austin")
+)
+
+# Official US Census Bureau Vintage 2019 Incorporated Place (SUMLEV=162)
+city_proper_pop <- tibble(
+  city = rep(c("Detroit", "NYC", "Chicago", "Boston", "Austin"), each = 5),
+  YEAR = rep(years, times = 5),
+  pop = c(
+    679410, 677143, 674631, 672977, 670031,
+    8463049, 8469153, 8437478, 8390081, 8336817,
+    2724344, 2716723, 2711069, 2701423, 2693976,
+    670491, 679848, 687788, 691147, 692600,
+    921114, 939447, 951553, 962469, 978908
+  )
+)
+
+# Original 2021 hardcoded populations (mixed metro + city-proper) for Before panel
+orig_pop_2021 <- tibble(
+  city = rep(c("Detroit", "NYC", "Chicago", "Boston", "Austin"), each = 5),
+  YEAR = rep(years, times = 5),
+  pop = c(
+    3648000, 3632000, 3616000, 3600000, 3571000,
+    18648000, 18705000, 18762000, 18819000, 18805000,
+    9552550, 9533660, 9514110, 9484160, 9458540,
+    670491, 679848, 687788, 691147, 692600,
+    921114, 939447, 951553, 962469, 978908
+  )
+)
+
+# Editorial Ruby & Gold / Viridian palette
+city_colors <- c(
+  Detroit = "#C4192F", Austin = "#D47A00", Chicago = "#116344",
+  Boston = "#2F6690", NYC = "#6B7280"
+)
+drunk_color <- "#0E3D2E"
+sober_color <- "#C4192F"
+ink_col     <- "#10231B"
+muted_col   <- "#4B5D55"
+grid_col    <- "#E5E9E6"
+
+coll_order <- c(
+  "Single-Vehicle & Ped/Cyclist", "Angle", "Front-to-Rear",
+  "Head-On", "Sideswipe", "Rear"
+)
+coll_model_types <- coll_order[1:5] # Exclude Rear (0 deaths in 3 cities)
+coll_colors <- c(
+  "Single-Vehicle & Ped/Cyclist" = "#C4192F",
+  "Angle"                        = "#D47A00",
+  "Front-to-Rear"                = "#116344",
+  "Head-On"                      = "#2F6690",
+  "Sideswipe"                    = "#6B7280",
+  "Rear"                         = "#9CA3AF"
+)
+
+hours_vec <- 0:23
+omega <- 2 * pi / 24
+X_harm <- cbind(1, cos(omega * hours_vec), sin(omega * hours_vec))
+
+theme_editorial <- function(base_size = 10) {
+  theme_minimal(base_size = base_size) +
+    theme(
+      plot.background   = element_rect(fill = "#FFFFFF", color = NA),
+      panel.background  = element_rect(fill = "#FFFFFF", color = NA),
+      panel.grid.minor  = element_blank(),
+      panel.grid.major  = element_line(color = grid_col, linewidth = 0.55, linetype = "dashed"),
+      axis.line         = element_line(color = "#C7D0CB", linewidth = 0.55),
+      axis.ticks        = element_line(color = "#C7D0CB", linewidth = 0.45),
+      axis.text         = element_text(color = muted_col),
+      axis.title        = element_text(color = ink_col, face = "plain"),
+      plot.title        = element_text(color = ink_col, face = "bold", hjust = 0.5, size = base_size + 2),
+      plot.subtitle     = element_text(color = muted_col, hjust = 0.5, size = base_size - 1),
+      plot.caption      = element_text(color = muted_col, hjust = 0.5, size = base_size - 2),
+      strip.text        = element_text(color = ink_col, face = "bold", size = base_size),
+      legend.background = element_rect(fill = "#FFFFFF", color = NA),
+      legend.key        = element_rect(fill = "#FFFFFF", color = NA)
+    )
+}
+
+fetch_fars_year <- function(yr) {
+  zip_path <- file.path(cache_dir, sprintf("FARS%dNationalCSV.zip", yr))
+  if (!file.exists(zip_path)) {
+    url <- sprintf("https://static.nhtsa.gov/nhtsa/downloads/FARS/%d/National/FARS%dNationalCSV.zip", yr, yr)
+    download.file(url, destfile = zip_path, mode = "wb", quiet = TRUE)
+  }
+  members <- unzip(zip_path, list = TRUE)$Name
+  acc_name <- members[grepl("accident\\.csv$", members, ignore.case = TRUE)][1]
+  td <- tempfile()
+  dir.create(td)
+  on.exit(unlink(td, recursive = TRUE), add = TRUE)
+  unzip(zip_path, files = acc_name, exdir = td)
+  fp <- file.path(td, acc_name)
+  keep <- c(
+    "STATE", "CITY", "YEAR", "MONTH", "DAY",
+    "HOUR", "MINUTE", "ARR_HOUR", "ARR_MIN",
+    "HOSP_HR", "HOSP_MN", "FATALS", "DRUNK_DR", "MAN_COLL"
+  )
+  hdr <- names(fread(fp, nrows = 0))
+  sel <- hdr[toupper(hdr) %in% keep]
+  dt <- fread(fp, select = sel, showProgress = FALSE)
+  setnames(dt, toupper(names(dt)))
+  dt[, YEAR := yr]
+  as_tibble(dt)
+}
+
+elapsed_minutes <- function(h0, m0, h1, m1, cap) {
+  valid <- !is.na(h0) & !is.na(m0) & !is.na(h1) & !is.na(m1) &
+    h0 >= 0 & h0 <= 23 & m0 >= 0 & m0 <= 59 &
+    h1 >= 0 & h1 <= 23 & m1 >= 0 & m1 <= 59
+  out <- rep(NA_real_, length(h0))
+  delta <- ((h1[valid] * 60 + m1[valid]) - (h0[valid] * 60 + m0[valid])) %% 1440
+  out[valid] <- ifelse(delta <= cap, as.numeric(delta), NA_real_)
+  out
+}
+
+raw <- map_dfr(years, fetch_fars_year) |>
+  mutate(
+    STATE_KEY = as.character(as.integer(STATE)),
+    CITY_KEY  = as.character(as.integer(CITY))
+  )
+
+# 2021 buggy baseline: CITY code alone, mixed metro + city-proper denominators
+buggy <- raw |>
+  inner_join(city_keys |> select(CITY_KEY, city), by = "CITY_KEY") |>
+  left_join(orig_pop_2021, by = c("city", "YEAR"))
+
+# 2026 corrected dataset: composite (STATE, CITY) + Census city-proper populations
+clean <- raw |>
+  inner_join(city_keys, by = c("STATE_KEY", "CITY_KEY")) |>
+  left_join(city_proper_pop, by = c("city", "YEAR")) |>
+  mutate(
+    coll_type = case_when(
+      MAN_COLL == 0      ~ "Single-Vehicle & Ped/Cyclist",
+      MAN_COLL == 1      ~ "Front-to-Rear",
+      MAN_COLL == 2      ~ "Head-On",
+      MAN_COLL %in% 3:6  ~ "Angle",
+      MAN_COLL %in% 7:8  ~ "Sideswipe",
+      MAN_COLL %in% 9:10 ~ "Rear",
+      TRUE               ~ "Unknown"
+    ),
+    drunk      = as.integer(DRUNK_DR) > 0L,
+    hour_valid = ifelse(HOUR >= 0 & HOUR <= 23, as.integer(HOUR), NA_integer_),
+    night      = ifelse(is.na(hour_valid), NA, hour_valid >= 17 | hour_valid <= 5),
+    ems_min    = elapsed_minutes(HOUR, MINUTE, ARR_HOUR, ARR_MIN, cap = 180),
+    hosp_min   = elapsed_minutes(HOUR, MINUTE, HOSP_HR, HOSP_MN, cap = 240)
+  )
+
+lv_deaths <- buggy |> filter(city == "Boston", STATE_KEY == "32") |> summarise(s = sum(FATALS)) |> pull(s)
+ma_deaths <- buggy |> filter(city == "Boston", STATE_KEY == "25") |> summarise(s = sum(FATALS)) |> pull(s)
+cat(sprintf(
+  "Clean FARS (2015–2019): %s fatal crashes, %s fatalities, %s valid HOUR (%.1f%%). Boston CITY=120 split: MA=%d, NV (Las Vegas)=%d.\n",
+  comma(nrow(clean)), comma(sum(clean$FATALS)),
+  comma(sum(!is.na(clean$hour_valid))), 100 * mean(!is.na(clean$hour_valid)),
+  ma_deaths, lv_deaths
+))
+```
+
+## Fixing the Denominator & City Code Reverses the Ranking
+
+Figure 1 places the original 2021 rates side by side with the corrected 2026 rates on a shared vertical scale. The contrast is dramatic:
+
+| City | 2021 Buggy Avg (/M) | 2026 Corrected Avg (/M) | Annual Fatalities (2015–2019) | What Changed |
+| :--- | ---: | ---: | :--- | :--- |
+| **Detroit** | 37.3 | **170.1** | 130, 119, 103, 107, 115 | Metro ~3.6M → city proper ~675k |
+| **Austin** | 129.6 | **91.7** | 105, 87, 80, 72, 91 | Dropped out-of-state `CITY=330` matches |
+| **Chicago** | 17.7 | **49.1** | 121, 121, 148, 134, 141 | Metro ~9.5M → city proper ~2.7M |
+| **Boston** | 134.0 | **33.4** | 27, 27, 25, 15, 20 | Removed 253 Las Vegas (`NV`) deaths |
+| **NYC** | 11.8 | **25.9** | 241, 230, 207, 197, 214 | Metro ~18.8M → city proper ~8.4M |
+
+```{r}
+#| label: fig-before-after
+#| fig-width: 11.2
+#| fig-height: 4.8
+#| code-summary: "Show R code (Figure 1: Before vs. After fatality rates)"
+
+b_rates <- buggy |>
+  group_by(city, YEAR) |>
+  summarise(FATALS = sum(FATALS), .groups = "drop") |>
+  left_join(orig_pop_2021, by = c("city", "YEAR")) |>
+  mutate(rate = 1e6 * FATALS / pop)
+
+c_rates <- clean |>
+  group_by(city, YEAR) |>
+  summarise(FATALS = sum(FATALS), .groups = "drop") |>
+  left_join(city_proper_pop, by = c("city", "YEAR")) |>
+  mutate(rate = 1e6 * FATALS / pop)
+
+ymax <- max(b_rates$rate, c_rates$rate) * 1.12
+
+make_rate_panel <- function(df, panel_title, y_nudges, show_y = TRUE) {
+  means <- df |> group_by(city) |> summarise(m = mean(rate), .groups = "drop")
+  lbl_df <- df |>
+    filter(YEAR == 2019) |>
+    left_join(means, by = "city") |>
+    mutate(y_lbl = rate + coalesce(y_nudges[city], 0))
+  p <- ggplot(df, aes(YEAR, rate, color = city)) +
+    geom_line(linewidth = 1.1) +
+    geom_point(size = 2.4) +
+    geom_text(
+      data = lbl_df,
+      aes(x = 2019.12, y = y_lbl, label = sprintf("%s (%.1f)", city, m)),
+      hjust = 0, vjust = 0.5, size = 2.9, fontface = "bold", show.legend = FALSE
+    ) +
+    scale_color_manual(values = city_colors) +
+    scale_x_continuous(breaks = years, limits = c(2014.85, 2021.1)) +
+    scale_y_continuous(limits = c(0, ymax)) +
+    labs(title = panel_title, x = "Year", y = if (show_y) "Traffic Fatalities per Million Residents" else NULL) +
+    theme_editorial(10) +
+    theme(legend.position = "none", panel.grid.major.x = element_blank())
+  p
+}
+
+p1 <- make_rate_panel(b_rates, "2021 Original (CITY only + mixed metro/city pop)", c(Chicago = 4.5, NYC = -5.5), TRUE)
+p2 <- make_rate_panel(c_rates, "2026 Corrected (STATE+CITY + city-proper pop)", c(Boston = 4.0, NYC = -5.0), FALSE)
+
+(p1 | p2) +
+  plot_annotation(
+    title = "Figure 1: How Fixing the Denominator & City Code Reverses the Ranking",
+    caption = "Source: NHTSA FARS (2015–2019) & US Census Bureau Vintage 2019 Incorporated Place estimates. Right labels show 5-year annual average.",
+    theme = theme(
+      plot.title = element_text(face = "bold", size = 13, hjust = 0.5, color = ink_col),
+      plot.caption = element_text(size = 8, hjust = 0.5, color = muted_col)
+    )
+  )
+```
+
+Once apples are compared to apples, **Detroit averages 170.1 fatalities per million residents** (peaking at 191.3 in 2015 and standing at 171.6 in 2019) — **6.6× higher than NYC (`25.9/M`)** and **5.1× higher than Boston (`33.4/M`)**. Austin sits clearly second at **91.7/M** (**3.5× NYC**), while Chicago (`49.1/M`) sits in the middle.
+
+## Collision Modes: Poisson Incidence Rate Ratios
+
+In FARS, `MAN_COLL = 0` denotes *"Not Collision with Motor Vehicle in Transport"* — combining single-vehicle fixed-object crashes with pedestrian and cyclist fatalities — so I label it explicitly as **Single-Vehicle & Ped/Cyclist** rather than the vaguer "Non-Motor Vehicle." Across every city, that bucket dominates total deaths (Figure 2), led by Detroit (`105.5/M`), Austin (`59.1/M`), Chicago (`32.8/M`), Boston (`26.0/M`), and NYC (`20.3/M`).
+
+```{r}
+#| label: fig-collision-types
+#| fig-width: 13.0
+#| fig-height: 4.3
+#| code-summary: "Show R code (Figure 2: fatalities per million by collision type)"
+
+coll_df <- expand_grid(city = city_order, YEAR = years, coll_type = coll_order) |>
+  left_join(
+    clean |>
+      filter(coll_type %in% coll_order) |>
+      group_by(city, YEAR, coll_type) |>
+      summarise(FATALS = sum(FATALS), .groups = "drop"),
+    by = c("city", "YEAR", "coll_type")
+  ) |>
+  mutate(FATALS = replace_na(FATALS, 0L)) |>
+  left_join(city_proper_pop, by = c("city", "YEAR")) |>
+  mutate(
+    city      = factor(city, levels = city_order),
+    coll_type = factor(coll_type, levels = coll_order),
+    rate      = 1e6 * FATALS / pop
+  )
+
+ggplot(coll_df, aes(YEAR, rate, color = coll_type)) +
+  geom_line(linewidth = 0.85) +
+  geom_point(size = 1.6) +
+  facet_wrap(~ city, nrow = 1) +
+  scale_color_manual(values = coll_colors) +
+  scale_x_continuous(breaks = c(2015, 2017, 2019), labels = c("'15", "'17", "'19")) +
+  scale_y_continuous(limits = c(0, max(coll_df$rate) * 1.1)) +
+  labs(
+    title = "Figure 2: Annual Fatalities per Million by Collision Type (2015–2019)",
+    x = NULL, y = "Fatalities per Million Residents", color = NULL
+  ) +
+  theme_editorial(10) +
+  theme(
+    legend.position = "bottom",
+    panel.grid.major.x = element_blank(),
+    legend.text = element_text(size = 8.5)
+  ) +
+  guides(color = guide_legend(nrow = 1))
+```
+
+To compare cities properly on count data with different populations, I fit a separate **Poisson GLM with `offset(log(pop))`** for each of the five non-sparse collision types (excluding `Rear`, which had zero deaths in Detroit, Chicago, and NYC), setting **NYC** as the reference city:
+
+$$\log \mathbb{E}[\text{Fatalities}_{c, y}] = \beta_0 + \beta_c + \beta_y (y - 2017) + \log(\text{Population}_{c, y})$$
+
+Exponentiating $\beta_c$ gives the **Incidence Rate Ratio (IRR)** relative to NYC (Figure 3).
+
+```{r}
+#| label: fig-poisson-irr
+#| fig-width: 12.6
+#| fig-height: 4.5
+#| code-summary: "Show R code (Figure 3: collision-type Poisson GLM & forest plot)"
+
+irr_df <- map_dfr(coll_model_types, function(ct) {
+  sub <- coll_df |>
+    filter(coll_type == ct) |>
+    mutate(
+      city   = relevel(factor(as.character(city)), ref = "NYC"),
+      year_c = YEAR - 2017
+    )
+  fit <- glm(FATALS ~ city + year_c + offset(log(pop)), family = poisson(), data = sub)
+  ci  <- confint.default(fit)
+  tibble(
+    coll_type = ct,
+    city      = c("Detroit", "Austin", "Chicago", "Boston")
+  ) |>
+    mutate(
+      term  = paste0("city", city),
+      irr   = exp(coef(fit)[term]),
+      ci_lo = exp(ci[term, 1]),
+      ci_hi = exp(ci[term, 2])
+    )
+}) |>
+  mutate(
+    coll_type = factor(coll_type, levels = rev(coll_model_types)),
+    facet_lbl = factor(paste0(city, " vs. NYC"), levels = paste0(c("Detroit", "Austin", "Chicago", "Boston"), " vs. NYC"))
+  )
+
+ggplot(irr_df, aes(irr, coll_type, color = city)) +
+  geom_vline(xintercept = 1, linetype = "dashed", color = ink_col, alpha = 0.7, linewidth = 0.6) +
+  geom_segment(aes(x = ci_lo, xend = ci_hi, yend = coll_type), linewidth = 1.05) +
+  geom_point(size = 2.8) +
+  geom_text(aes(x = ci_hi * 1.15, label = sprintf("%.1f×", irr)), hjust = 0, size = 2.7, color = ink_col, show.legend = FALSE) +
+  facet_wrap(~ facet_lbl, nrow = 1) +
+  scale_color_manual(values = city_colors) +
+  scale_x_log10(breaks = c(0.25, 1, 5, 25), labels = c("0.25×", "1×", "5×", "25×")) +
+  coord_cartesian(xlim = c(0.14, 110)) +
+  labs(
+    title = "Figure 3: Collision-Type Incidence Rate Ratios vs. NYC (Poisson GLM, 95% CI)",
+    x = NULL, y = NULL,
+    caption = "Model: FATALS ~ city + year_c + offset(log(pop)), fit separately per collision type. 'Rear' excluded (0 deaths in Detroit, Chicago, and NYC)."
+  ) +
+  theme_editorial(9.5) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank())
+```
+
+The largest *relative* disparities are in multi-vehicle high-energy collisions, not just pedestrian/single-vehicle crashes:
+
+- **Angle (T-bone) collisions** ($n = 452$, Pearson $\chi^2/\text{df} = 1.44$): Detroit is **14.6×** NYC (`95% CI [11.3, 18.7]`), Austin is **6.0×** (`[4.5, 8.0]`), and Chicago is **3.2×** (`[2.4, 4.1]`), while Boston is indistinguishable from NYC (`1.3×`, `[0.7, 2.4]`).
+- **Head-On collisions** ($n = 128$, $\chi^2/\text{df} = 1.78$): Detroit is **15.8×** NYC (`[9.5, 26.5]`), Austin is **10.6×** (`[6.3, 17.8]`), and Chicago is **3.9×** (`[2.4, 6.6]`).
+- **Single-Vehicle & Ped/Cyclist** ($n = 2{,}023$, $\chi^2/\text{df} = 1.39$): Detroit is **5.2×** NYC (`[4.6, 5.9]`), Austin is **2.9×** (`[2.6, 3.3]`), Chicago is **1.6×** (`[1.4, 1.8]`), and Boston is **1.3×** (`[1.0, 1.6]`).
+- **Front-to-Rear** ($n = 185$, $\chi^2/\text{df} = 0.65$): Detroit (`6.0×`) and Austin (`4.8×`) again stand sharply above NYC.
+
+Because NYC has far denser transit mode share and lower urban speeds per resident, these per-capita ratios reflect **both** crash risk per mile and sheer vehicle exposure — which is why VMT (vehicle miles traveled) would be required for a causal infrastructure claim.
+
+## Auditing Auxiliary Hypotheses
+
+### 1. Emergency Response Times — Mostly Missing Where It Matters
+
+The 2021 post concluded there was "no evidence that slower response time is driving traffic fatalities." Auditing the actual `ARR_HOUR`/`ARR_MIN` (EMS scene arrival) and `HOSP_HR`/`HOSP_MN` (hospital arrival) timestamps reveals why that conclusion was **premature**:
+
+```{r}
+#| label: fig-response-times
+#| fig-width: 11.8
+#| fig-height: 4.6
+#| code-summary: "Show R code (Figure 4: EMS & hospital timestamp completeness and distributions)"
+
+comp_df <- clean |>
+  group_by(city) |>
+  summarise(
+    n_tot    = n(),
+    EMS      = 100 * mean(!is.na(ems_min)),
+    Hospital = 100 * mean(!is.na(hosp_min)),
+    .groups  = "drop"
+  ) |>
+  mutate(city_lbl = factor(sprintf("%s (n=%d)", city, n_tot),
+                           levels = rev(sprintf("%s (n=%d)", city_order, n_tot[match(city_order, city)])))) |>
+  pivot_longer(c(EMS, Hospital), names_to = "metric", values_to = "pct") |>
+  mutate(metric = factor(metric, levels = c("Hospital", "EMS"),
+                         labels = c("Hospital arrival (HOSP_HR)", "EMS scene arrival (ARR_HOUR)")))
+
+p_comp <- ggplot(comp_df, aes(pct, city_lbl, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.72), width = 0.68) +
+  geom_text(aes(x = pct + 1.5, label = sprintf("%.1f%%", pct)),
+            position = position_dodge(width = 0.72), hjust = 0, size = 2.7, color = ink_col) +
+  scale_fill_manual(values = c("EMS scene arrival (ARR_HOUR)" = "#2F6690", "Hospital arrival (HOSP_HR)" = "#D47A00")) +
+  scale_x_continuous(limits = c(0, 96)) +
+  labs(title = "Timestamp Reporting Completeness", x = "% of Fatal Crashes with Valid Timestamp", y = NULL, fill = NULL) +
+  theme_editorial(9.5) +
+  theme(legend.position = "bottom", panel.grid.major.y = element_blank()) +
+  guides(fill = guide_legend(ncol = 1))
+
+rt_cities <- c("Austin", "Boston", "NYC")
+rt_long <- clean |>
+  filter(city %in% rt_cities) |>
+  select(city, ems_min, hosp_min) |>
+  pivot_longer(c(ems_min, hosp_min), names_to = "metric", values_to = "mins") |>
+  filter(!is.na(mins)) |>
+  mutate(
+    city   = factor(city, levels = rev(rt_cities)),
+    metric = factor(metric, levels = c("hosp_min", "ems_min"), labels = c("Hospital", "EMS"))
+  )
+
+# Compute whisker upper bounds so median labels sit cleanly past each whisker
+rt_stats <- rt_long |>
+  group_by(city, metric) |>
+  summarise(
+    n      = n(),
+    med    = median(mins),
+    hi_iqr = quantile(mins, 0.75) + 1.5 * IQR(mins),
+    hi_cap = max(mins[mins <= hi_iqr]),
+    .groups = "drop"
+  )
+
+p_rt <- ggplot(rt_long, aes(mins, city, fill = metric)) +
+  geom_boxplot(
+    position = position_dodge(width = 0.72), width = 0.56, outliers = FALSE,
+    color = ink_col, linewidth = 0.45, median.colour = "#FFFFFF", median.linewidth = 0.9
+  ) +
+  geom_text(
+    data = rt_stats,
+    aes(x = hi_cap + 1.6, y = city, label = sprintf("med %.0fm (n=%d)", med, n), color = metric),
+    position = position_dodge(width = 0.72), hjust = 0, size = 2.6, fontface = "bold", show.legend = FALSE
+  ) +
+  scale_fill_manual(values = c("EMS" = "#2F6690", "Hospital" = "#D47A00")) +
+  scale_color_manual(values = c("EMS" = "#2F6690", "Hospital" = "#9C5E00")) +
+  scale_x_continuous(limits = c(0, 86)) +
+  labs(title = "Elapsed Time Distributions (Adequate-Coverage Cities)", x = "Minutes from Crash (outliers hidden, midnight-safe)", y = NULL) +
+  theme_editorial(9.5) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank(), axis.text.y = element_text(face = "bold", color = ink_col))
+
+(p_comp | p_rt) +
+  plot_layout(widths = c(1.0, 1.25)) +
+  plot_annotation(
+    title = "Figure 4: Response Times Are Too Incomplete in Detroit & Chicago to Rule Out Differences",
+    caption = "Detroit has 21 valid EMS times (4.0%) and 0 hospital times (0.0%); Chicago has 77 EMS (12.4%) and 2 hospital (0.3%). Full-table na.omit() is never used.",
+    theme = theme(
+      plot.title = element_text(face = "bold", size = 12.6, hjust = 0.5, color = ink_col),
+      plot.caption = element_text(size = 8, hjust = 0.5, color = muted_col)
+    )
+  )
+```
+
+- **Detroit (`n = 526` crashes)** reports valid EMS scene arrivals on just **4.0% (`n = 21`)** of crashes and **0.0% (`n = 0`)** hospital arrivals.
+- **Chicago (`n = 623`)** reports EMS arrival on **12.4% (`n = 77`)** and hospital arrival on **0.3% (`n = 2`)**.
+- Only **Boston** (EMS `75.9%`, med `6m`; Hospital `46.3%`, med `24.5m`), **Austin** (EMS `42.1%`, med `8m`; Hospital `41.6%`, med `29m`), and **NYC** (EMS `17.6%`, med `7m`; Hospital `11.6%`, med `25m`) have enough coverage to inspect distributions — and even there, missingness may not be at random.
+
+In short, FARS timestamp coverage **cannot** rule out response-time differences for Detroit or Chicago.
+
+### 2. Visibility vs. Drunk Driving
+
+Across all five cities combined, **39.2% of fatalities between 10:00 PM and 4:59 AM** involved a drunk driver (`DRUNK_DR > 0`), compared with **11.6% between 5:00 AM and 9:59 PM**. Without dropping crashes missing EMS fields (`n = 2{,}873` fatalities with valid hour), Figure 5 plots annual per-capita rates split by impairment and Day (`6 AM–4:59 PM`) vs. Night (`5 PM–5:59 AM`).
+
+```{r}
+#| label: fig-drunk-night
+#| fig-width: 10.6
+#| fig-height: 6.4
+#| code-summary: "Show R code (Figure 5: Drunk/Sober × Day/Night annual fatality rates)"
+
+valid_hr <- clean |>
+  filter(!is.na(hour_valid)) |>
+  mutate(
+    drunk_lbl = factor(ifelse(drunk, "Drunk", "Sober"), levels = c("Drunk", "Sober")),
+    night_lbl = factor(ifelse(night, "Night (5 PM–5:59 AM)", "Day (6 AM–4:59 PM)"),
+                       levels = c("Day (6 AM–4:59 PM)", "Night (5 PM–5:59 AM)"))
+  )
+
+dn_df <- expand_grid(
+  city      = city_order,
+  YEAR      = years,
+  drunk_lbl = factor(c("Drunk", "Sober"), levels = c("Drunk", "Sober")),
+  night_lbl = factor(c("Day (6 AM–4:59 PM)", "Night (5 PM–5:59 AM)"),
+                     levels = c("Day (6 AM–4:59 PM)", "Night (5 PM–5:59 AM)"))
+) |>
+  left_join(
+    valid_hr |> group_by(city, YEAR, drunk_lbl, night_lbl) |> summarise(FATALS = sum(FATALS), .groups = "drop"),
+    by = c("city", "YEAR", "drunk_lbl", "night_lbl")
+  ) |>
+  mutate(FATALS = replace_na(FATALS, 0L)) |>
+  left_join(city_proper_pop, by = c("city", "YEAR")) |>
+  mutate(rate = 1e6 * FATALS / pop, city = factor(city, levels = city_order))
+
+ggplot(dn_df, aes(YEAR, rate, color = city)) +
+  geom_line(linewidth = 0.95) +
+  geom_point(size = 2.0) +
+  facet_grid(drunk_lbl ~ night_lbl) +
+  scale_color_manual(values = city_colors) +
+  scale_x_continuous(breaks = years) +
+  labs(
+    title = "Figure 5: Fatalities per Million by City — Drunk/Sober × Day/Night",
+    x = "Year", y = "Fatalities per Million", color = NULL
+  ) +
+  theme_editorial(10) +
+  theme(legend.position = "bottom", panel.grid.major.x = element_blank())
+```
+
+Detroit separates sharply from every other city in **both** sober nighttime crashes and drunk nighttime crashes — while sober daytime fatalities are also elevated. Normalizing inside each city (Figure 6) highlights how differently alcohol contributes to the fatality mix:
+
+```{r}
+#| label: fig-within-city-shares
+#| fig-width: 13.0
+#| fig-height: 4.2
+#| code-summary: "Show R code (Figure 6: within-city fatality share composition)"
+
+comp_cats <- c("Sober & Day", "Sober & Night", "Drunk & Day", "Drunk & Night")
+comp_cols <- c(
+  "Sober & Day"   = "#E3A638",
+  "Sober & Night" = "#C4192F",
+  "Drunk & Day"   = "#5B8DB8",
+  "Drunk & Night" = "#0E3D2E"
+)
+
+share_df <- valid_hr |>
+  mutate(cat = factor(paste0(drunk_lbl, " & ", ifelse(night, "Night", "Day")), levels = comp_cats)) |>
+  group_by(city, cat) |>
+  summarise(FATALS = sum(FATALS), .groups = "drop") |>
+  group_by(city) |>
+  mutate(tot = sum(FATALS), pct = 100 * FATALS / tot) |>
+  ungroup() |>
+  mutate(city_lbl = factor(sprintf("%s\n(n = %s)", city, comma(tot)),
+                           levels = sprintf("%s\n(n = %s)", city_order, comma(tot[match(city_order, city)]))))
+
+ggplot(share_df, aes(cat, pct, fill = cat)) +
+  geom_col(width = 0.72) +
+  geom_text(aes(label = sprintf("%.1f%%", pct)), vjust = -0.45, size = 2.6, color = ink_col) +
+  facet_wrap(~ city_lbl, nrow = 1) +
+  scale_fill_manual(values = comp_cols) +
+  scale_y_continuous(limits = c(0, 66), labels = label_percent(scale = 1)) +
+  labs(
+    title = "Figure 6: Within-City Share of Fatalities by Impairment & Time of Day (2015–2019)",
+    x = NULL, y = "Share of City Fatalities (%)"
+  ) +
+  theme_editorial(9.5) +
+  theme(
+    legend.position = "none",
+    panel.grid.major.x = element_blank(),
+    axis.text.x = element_text(angle = 32, hjust = 1, size = 7.8)
+  )
+```
+
+**Drunk driving accounts for 33.8% of Detroit's fatalities** (`30.3%` at night + `3.5%` daytime), **29.1% in Boston**, and **26.6% in Chicago**, versus **21.1% in Austin** and just **13.2% in NYC**. Sober nighttime deaths alone make up the single largest slice in every city (`38.2%` in Boston up to `54.0%` in Austin).
+
+## Hourly Cycles & Periodic Poisson Regression
+
+Figure 7 overlays average hourly fatality rates per million with shaded morning/evening rush hours (`6–10 AM`, `4–8 PM`) and a fitted periodic Poisson curve. In every city, fatalities peak late at night rather than during morning rush hour.
+
+```{r}
+#| label: fig-hourly-rates
+#| fig-width: 10.6
+#| fig-height: 4.9
+#| code-summary: "Show R code (Figure 7: hourly fatalities per million & periodic Poisson IRLS)"
+
+fit_periodic_poisson_irls <- function(y, X = X_harm, max_iter = 25L) {
+  y <- as.numeric(y)
+  beta <- c(log(max(mean(y), 1e-6)), 0, 0)
+  for (i in seq_len(max_iter)) {
+    eta <- pmin(pmax(as.vector(X %*% beta), -20), 20)
+    mu  <- exp(eta)
+    W   <- pmax(mu, 1e-9)
+    XtWX <- crossprod(X, X * W)
+    grad <- as.vector(crossprod(X, y - mu))
+    step <- tryCatch(
+      solve(XtWX, grad),
+      error = function(e) solve(XtWX + diag(1e-8, ncol(X)), grad)
+    )
+    beta <- beta + step
+    if (max(abs(step)) < 1e-11) break
+  }
+  beta
+}
+
+beta_to_amp_peak <- function(beta) {
+  amp <- sqrt(beta[2]^2 + beta[3]^2)
+  phase_rad <- atan2(beta[3], beta[2]) %% (2 * pi)
+  c(amp = amp, peak = phase_rad * 24 / (2 * pi))
+}
+
+unwrap_to_axis <- function(h, start = 10) ((h - start) %% 24) + start
+
+circular_ci <- function(phi_boot, phi_hat, alpha = 0.05) {
+  delta <- ((phi_boot - phi_hat + 12) %% 24) - 12
+  qs <- quantile(delta, probs = c(alpha / 2, 1 - alpha / 2), names = FALSE)
+  phi_hat + qs
+}
+
+tot_pop_tbl <- city_proper_pop |> group_by(city) |> summarise(tot_pop = sum(pop), .groups = "drop")
+
+hr_city <- expand_grid(city = city_order, hour = hours_vec) |>
+  left_join(
+    valid_hr |> group_by(city, hour = hour_valid) |> summarise(FATALS = sum(FATALS), .groups = "drop"),
+    by = c("city", "hour")
+  ) |>
+  mutate(FATALS = replace_na(FATALS, 0L), city = factor(city, levels = city_order)) |>
+  left_join(tot_pop_tbl, by = "city") |>
+  mutate(rate = 1e6 * FATALS / tot_pop)
+
+h_dense <- seq(0, 23, length.out = 240)
+X_dense <- cbind(1, cos(omega * h_dense), sin(omega * h_dense))
+
+hr_fit <- map_dfr(city_order, function(ct) {
+  sub <- hr_city |> filter(city == ct) |> arrange(hour)
+  b <- fit_periodic_poisson_irls(sub$FATALS)
+  tibble(city = factor(ct, levels = city_order), hour = h_dense,
+         mu_rate = as.vector(exp(X_dense %*% b)) / (sub$tot_pop[1] / 1e6))
+})
+
+ggplot() +
+  annotate("rect", xmin = 6, xmax = 10, ymin = -Inf, ymax = Inf, fill = "#DDE3DF", alpha = 0.55) +
+  annotate("rect", xmin = 16, xmax = 20, ymin = -Inf, ymax = Inf, fill = "#DDE3DF", alpha = 0.55) +
+  geom_line(data = hr_city, aes(hour, rate, color = city), alpha = 0.42, linewidth = 0.55) +
+  geom_point(data = hr_city, aes(hour, rate, color = city), alpha = 0.68, size = 1.4) +
+  geom_line(data = hr_fit, aes(hour, mu_rate, color = city), linewidth = 1.1) +
+  scale_color_manual(values = city_colors) +
+  scale_x_continuous(breaks = seq(0, 21, 3), labels = sprintf("%02d:00", seq(0, 21, 3)), limits = c(-0.4, 23.4)) +
+  scale_y_continuous(limits = c(0, max(hr_city$rate) * 1.15)) +
+  labs(
+    title = "Figure 7: Hourly Fatalities per Million by City with Periodic Poisson Fit",
+    subtitle = "Shaded bands mark rush hours (6–10 AM, 4–8 PM)",
+    x = "Hour of Day", y = "Annual Fatalities per Million per Hour", color = NULL
+  ) +
+  theme_editorial(10) +
+  theme(legend.position = "bottom", panel.grid.major.x = element_blank()) +
+  guides(color = guide_legend(nrow = 1))
+```
+
+Because sober fatalities outnumber alcohol-involved fatalities roughly 3:1 to 6:1 depending on the city, Figure 8 normalizes each `(city, impairment)` group into conditional hourly shares so shapes can be compared directly. Rather than fitting a zero-intercept cosine to positive shares, I fit a **periodic Poisson log-link GLM** with an explicit intercept directly to the 24 hourly fatality counts $y_h$:
+
+$$\log \mathbb{E}[y_h] = \beta_0 + \beta_1 \cos\!\left(\frac{2\pi h}{24}\right) + \beta_2 \sin\!\left(\frac{2\pi h}{24}\right)$$
+
+This linearization makes estimation strictly convex (asserted below to match base R's `glm(..., family = poisson())` to `< 1e-8` across all 10 models) and yields two directly interpretable circular parameters:
+
+- **Amplitude** $A = \sqrt{\beta_1^2 + \beta_2^2}$, which maps to the **peak-to-trough hourly rate ratio** $e^{2A}$.
+- **Circular peak hour** $\phi = \frac{24}{2\pi} \bigl(\operatorname{atan2}(\beta_2, \beta_1) \bmod 2\pi\bigr)$.
+
+I compute 95% confidence intervals via **2,000 multinomial bootstrap resamples** per group, unwrapping angular differences onto a continuous `12 PM → 12 AM → 6 AM` axis so midnight-straddling peaks never tear across a plot boundary.
+
+```{r}
+#| label: fig-drunk-sober-hourly
+#| fig-width: 13.4
+#| fig-height: 4.2
+#| code-summary: "Show R code (Figure 8: periodic Poisson GLM fit, glm() check & 2,000 bootstraps)"
+
+set.seed(42)
+n_boot <- 2000L
+glm_list <- list()
+boot_list <- list()
+max_diff <- 0
+
+for (ct in city_order) {
+  for (dr in c(FALSE, TRUE)) {
+    counts <- valid_hr |>
+      filter(city == ct, drunk == dr) |>
+      group_by(hour = hour_valid) |>
+      summarise(n = sum(FATALS), .groups = "drop") |>
+      right_join(tibble(hour = hours_vec), by = "hour") |>
+      arrange(hour) |>
+      pull(n) |>
+      replace_na(0L)
+
+    beta <- fit_periodic_poisson_irls(counts)
+    r_fit <- glm(counts ~ cos(omega * hours_vec) + sin(omega * hours_vec), family = poisson())
+    diff <- max(abs(beta - unname(coef(r_fit))))
+    max_diff <- max(max_diff, diff)
+    stopifnot(diff < 1e-8)
+
+    est <- beta_to_amp_peak(beta)
+    total_n <- sum(counts)
+    bmat <- rmultinom(n_boot, size = total_n, prob = counts / total_n)
+    amps_b <- numeric(n_boot)
+    peaks_b <- numeric(n_boot)
+    for (j in seq_len(n_boot)) {
+      eb <- beta_to_amp_peak(fit_periodic_poisson_irls(bmat[, j]))
+      amps_b[j]  <- eb["amp"]
+      peaks_b[j] <- eb["peak"]
+    }
+    amp_ci <- quantile(amps_b, probs = c(0.025, 0.975), names = FALSE)
+    pk_ci  <- circular_ci(peaks_b, est["peak"])
+    key <- paste(ct, ifelse(dr, "Drunk", "Sober"), sep = "_")
+
+    glm_list[[key]] <- list(
+      city = ct, mode = ifelse(dr, "Drunk", "Sober"), n = total_n,
+      counts = counts, beta = beta,
+      amp = unname(est["amp"]), amp_lo = amp_ci[1], amp_hi = amp_ci[2],
+      rr = exp(2 * unname(est["amp"])),
+      peak = unname(est["peak"]), pk_lo = pk_ci[1], pk_hi = pk_ci[2],
+      chi2_df = sum(residuals(r_fit, type = "pearson")^2) / r_fit$df.residual
+    )
+    boot_list[[key]] <- tibble(
+      city = ct, mode = ifelse(dr, "Drunk", "Sober"),
+      amp = amps_b, peak = peaks_b
+    )
+  }
+}
+
+cat(sprintf("Verified max |IRLS - glm()| across 10 models: %.2e\n", max_diff))
+
+obs_share_df <- map_dfr(glm_list, function(g) {
+  tibble(city = factor(g$city, levels = city_order), mode = g$mode,
+         hour = hours_vec, share = g$counts / g$n)
+})
+fit_share_df <- map_dfr(glm_list, function(g) {
+  denom <- sum(exp(X_harm %*% g$beta))
+  tibble(city = factor(g$city, levels = city_order), mode = g$mode,
+         hour = h_dense, share = as.vector(exp(X_dense %*% g$beta)) / denom)
+})
+
+ggplot() +
+  geom_line(data = obs_share_df, aes(hour, share, color = mode), alpha = 0.36, linewidth = 0.5) +
+  geom_line(data = fit_share_df, aes(hour, share, color = mode), linewidth = 1.05) +
+  facet_wrap(~ city, nrow = 1) +
+  scale_color_manual(values = c(Sober = sober_color, Drunk = drunk_color)) +
+  scale_x_continuous(breaks = c(0, 6, 12, 18, 23)) +
+  scale_y_continuous(limits = c(0, 0.275), labels = label_percent(accuracy = 1)) +
+  labs(
+    title = "Figure 8: Conditional Hourly Fatality Share — Drunk vs. Sober with Periodic Poisson Fit",
+    x = "Hour", y = "Conditional Share of Fatalities", color = NULL
+  ) +
+  theme_editorial(9.5) +
+  theme(legend.position = "bottom", panel.grid.major.x = element_blank())
+```
+
+```{r}
+#| label: fig-harmonic-summary
+#| fig-width: 12.0
+#| fig-height: 4.8
+#| code-summary: "Show R code (Figure 9: amplitude & circular peak-hour 95% bootstrap CIs)"
+
+sum_df <- map_dfr(glm_list, function(g) {
+  tibble(
+    city = g$city, mode = g$mode, n = g$n,
+    amp = g$amp, amp_lo = g$amp_lo, amp_hi = g$amp_hi, rr = g$rr,
+    peak = g$peak, pk_lo = g$pk_lo, pk_hi = g$pk_hi, chi2_df = g$chi2_df
+  )
+}) |>
+  mutate(
+    city  = factor(city, levels = rev(city_order)),
+    mode  = factor(mode, levels = c("Sober", "Drunk")),
+    y_pos = as.numeric(city) + ifelse(mode == "Drunk", 0.16, -0.16),
+    p_u   = unwrap_to_axis(peak, start = 10),
+    lo_u  = p_u + (pk_lo - peak),
+    hi_u  = p_u + (pk_hi - peak)
+  )
+
+p_amp <- ggplot(sum_df, aes(color = mode)) +
+  geom_segment(aes(x = amp_lo, xend = amp_hi, y = y_pos, yend = y_pos), linewidth = 1.1) +
+  geom_point(aes(x = amp, y = y_pos), size = 2.8) +
+  geom_text(
+    aes(x = amp_hi + 0.05, y = y_pos, label = sprintf("%.2f (%.1f×)", amp, rr)),
+    hjust = 0, size = 2.6, show.legend = FALSE
+  ) +
+  scale_color_manual(values = c(Sober = sober_color, Drunk = drunk_color)) +
+  scale_x_continuous(breaks = seq(0, 3.0, 0.5), limits = c(0, 3.95)) +
+  scale_y_continuous(breaks = 1:5, labels = rev(city_order), limits = c(0.55, 5.45)) +
+  labs(title = "Seasonality Amplitude (95% Bootstrap CI)", x = "Harmonic Amplitude A (peak-to-trough ratio = e²ᴬ)", y = NULL) +
+  theme_editorial(9.5) +
+  theme(legend.position = "none", panel.grid.major.y = element_blank(),
+        axis.text.y = element_text(face = "bold", color = ink_col))
+
+p_pk <- ggplot(sum_df, aes(color = mode)) +
+  geom_vline(xintercept = 24, linetype = "dotted", color = muted_col, linewidth = 0.65) +
+  geom_segment(aes(x = lo_u, xend = hi_u, y = y_pos, yend = y_pos), linewidth = 1.1) +
+  geom_point(aes(x = p_u, y = y_pos), size = 2.8) +
+  scale_color_manual(values = c(Sober = sober_color, Drunk = drunk_color)) +
+  scale_x_continuous(
+    breaks = c(12, 15, 18, 21, 24, 27, 30),
+    labels = c("12 PM", "3 PM", "6 PM", "9 PM", "12 AM", "3 AM", "6 AM"),
+    limits = c(11.5, 31.5)
+  ) +
+  scale_y_continuous(breaks = 1:5, labels = rev(city_order), limits = c(0.55, 5.45)) +
+  labs(title = "Peak Fatality Hour (95% Circular Bootstrap CI)", x = "Estimated Peak Hour (midnight-centered circular axis)", y = NULL, color = NULL) +
+  theme_editorial(9.5) +
+  theme(legend.position = c(0.14, 0.14), legend.background = element_rect(fill = "#FFFFFF", color = "#DDE3DF"),
+        panel.grid.major.y = element_blank(), axis.text.y = element_blank(), axis.ticks.y = element_blank())
+
+(p_amp | p_pk) +
+  plot_annotation(
+    title = "Figure 9: Periodic Poisson GLM — Drunk Driving Peaks Near Midnight with Far Larger Amplitude",
+    caption = "Model: log E[y_h] = β₀ + β₁ cos(2πh/24) + β₂ sin(2πh/24), 2,000 multinomial resamples per (city, impairment) group. Boston drunk n = 32.",
+    theme = theme(
+      plot.title = element_text(face = "bold", size = 12.4, hjust = 0.5, color = ink_col),
+      plot.caption = element_text(size = 8, hjust = 0.5, color = muted_col)
+    )
+  )
+```
+
+```{r}
+#| label: tbl-harmonic-summary
+#| echo: false
+fmt_clock <- function(h) {
+  h <- h %% 24
+  hh <- floor(h)
+  mm <- round((h - hh) * 60)
+  if (mm == 60) { hh <- (hh + 1) %% 24; mm <- 0 }
+  suffix <- ifelse(hh < 12, "AM", "PM")
+  h12 <- ifelse(hh %% 12 == 0, 12, hh %% 12)
+  sprintf("%d:%02d %s", h12, mm, suffix)
+}
+
+tbl_out <- map_dfr(city_order, function(ct) {
+  s <- glm_list[[paste(ct, "Sober", sep = "_")]]
+  d <- glm_list[[paste(ct, "Drunk", sep = "_")]]
+  tibble(
+    City = ct,
+    `Sober A (e²ᴬ)` = sprintf("%.2f (%.1f×)", s$amp, s$rr),
+    `Sober Peak (95% CI)` = sprintf("%s (%s–%s)", fmt_clock(s$peak), fmt_clock(s$pk_lo), fmt_clock(s$pk_hi)),
+    `Drunk A (e²ᴬ)` = sprintf("%.2f (%.1f×)", d$amp, d$rr),
+    `Drunk Peak (95% CI)` = sprintf("%s (%s–%s)", fmt_clock(d$peak), fmt_clock(d$pk_lo), fmt_clock(d$pk_hi))
+  )
+})
+knitr::kable(tbl_out, align = "lllll")
+```
+
+With the proper log-link Poisson model, **every single city** separates drunk and sober amplitude cleanly — unlike the original 2021 Boston overlap (which mixed in 253 Las Vegas deaths). Drunk-driving fatalities swing by **12.6× to 24.7×** from trough to peak and cluster tightly between **12:12 AM and 1:30 AM**. Sober fatalities have much flatter cycles (**1.4× to 3.6×**), peaking in the **early-to-late evening (`5:40 PM – 10:43 PM`)**. Note two honest model-fit caveats: Boston has only `n = 32` drunk fatalities (hence the wide CI on $A$), and Detroit's drunk-driving series shows mild overdispersion ($\chi^2/\text{df} = 3.26$), reflecting a sharper post-midnight bar-closing spike than a single cosine harmonic can capture.
+
+```{r}
+#| label: fig-amp-phase-uncertainty
+#| fig-width: 13.4
+#| fig-height: 4.1
+#| code-summary: "Show R code (Figure 10: bootstrap amplitude vs. peak-hour uncertainty)"
+
+boot_df <- bind_rows(boot_list) |>
+  mutate(
+    city   = factor(city, levels = city_order),
+    mode   = factor(mode, levels = c("Sober", "Drunk")),
+    peak_u = unwrap_to_axis(peak, start = 10)
+  )
+
+ggplot(boot_df, aes(peak_u, amp, color = mode)) +
+  geom_vline(xintercept = 24, linetype = "dotted", color = muted_col, linewidth = 0.55) +
+  geom_point(size = 0.55, alpha = 0.16, stroke = 0) +
+  facet_wrap(~ city, nrow = 1) +
+  scale_color_manual(values = c(Sober = sober_color, Drunk = drunk_color)) +
+  scale_x_continuous(breaks = c(12, 18, 24, 30), labels = c("12p", "6p", "12a", "6a"), limits = c(10, 34)) +
+  scale_y_continuous(limits = c(0, 2.85)) +
+  labs(
+    title = "Figure 10: Bootstrap Amplitude vs. Peak Hour — Phase Uncertainty Explodes as A → 0",
+    x = "Peak Hour", y = "Harmonic Amplitude A", color = NULL
+  ) +
+  theme_editorial(9.5) +
+  theme(legend.position = "bottom") +
+  guides(color = guide_legend(override.aes = list(alpha = 1, size = 2.6)))
+```
+
+Figure 10 illustrates a classic circular-statistics geometry lesson: estimating the peak of a nearly flat wave is inherently noisy. As amplitude $A \to 0$ — most clearly in **Chicago sober crashes (`A = 0.17`)** and **Boston sober crashes (`n = 78`)** — the bootstrap cloud fans horizontally across six or more hours, whereas the tightly peaked drunk-driving clouds pin the peak hour to roughly a ±35-minute band.
+
+## What Remains Unidentified
+
+Even after fixing every data and modeling bug, **observational FARS counts alone cannot separate driver risk from exposure**:
+
+1. **Missing denominator of miles/hours driven:** A fatality peak at 7 PM vs. 1 AM could reflect worse visibility, higher speeds on empty roads, or different volumes of active drivers and pedestrians at that hour.
+2. **Missing response-time coverage:** Detroit (`0%` hospital, `4%` EMS) and Chicago (`0.3%` hospital, `12.4%` EMS) require local municipal EMS logs rather than FARS to evaluate trauma-care delays.
+3. **Single-harmonic simplification:** Adding a second harmonic ($4\pi h / 24$) or a negative-binomial likelihood would better capture the sharp bar-closing peak in Detroit ($\chi^2/\text{df} = 3.26$) and the evening rush bump in sober crashes.
+
+*Reproducibility:* This post is a self-contained executable R/Knitr Quarto document — click **`</> Code`** at top-right to view or download the full `.qmd` source. Every figure and table above is rendered and frozen directly from official NHTSA FARS (2015–2019) CSV archives cached in `/tmp/fars_cache`. *(Comparing languages? Return to the [Python edition](index.html).)*
