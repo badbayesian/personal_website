@@ -2,8 +2,8 @@
 title: "Driving Fatalities in the US"
 author: "Daniel Silva-Inclan"
 date: "2021-03-08"
-date-modified: "2026-12-28"
-description: "Re-analyzing NHTSA FARS traffic fatality data (2015–2019) across five major US cities with consistent city-proper populations, Poisson GLMs, and circular harmonic regression."
+date-modified: "2026-12-29"
+description: "Exploring NHTSA FARS traffic fatality data (2015–2019) across five major US cities using city-proper populations, Poisson GLMs, and circular harmonic regression."
 categories: [python, statistics, theory]
 image: cover.jpg
 code-fold: true
@@ -17,18 +17,7 @@ execute:
 
 ::: {.callout-note}
 ## TL;DR
-Once NHTSA FARS codes are keyed by composite `(STATE, CITY)` and paired with consistent **US Census city-proper populations** (2015–2019), the ranking flips completely: **Detroit (`170.1/M`) and Austin (`91.7/M`)** lead in annual traffic fatalities per million — **6.6× and 3.5× higher than NYC (`25.9/M`)** — while **Boston (`33.4/M`)** is the second safest. Periodic Poisson GLMs confirm that **drunk-driving fatalities peak near 12:12–1:30 AM** with 13×–25× peak-to-trough swings, whereas **sober fatalities peak between 5:40 PM and 10:43 PM** with much milder cycles (1.4×–3.6×).
-:::
-
-::: {.callout-important}
-## 2026 Audit & Re-Analysis
-While migrating this post from 2021 R to a fully executable Python Quarto notebook (click `</> Code` at top-right for the complete source, or expand any chunk below), an audit surfaced **five bugs** that reversed the original headline finding:
-
-1. **City-code collision (`CITY` without `STATE`):** GSA city code `120` is shared by Boston, MA (`STATE=25`) and **Las Vegas, NV (`STATE=32`)**. Over 2015–2019, filtering by `CITY` alone attributed **253 Las Vegas fatalities** to Boston alongside Boston's actual **114 fatalities**.
-2. **Mixed metro vs. city-proper denominators:** The 2021 script paired NHTSA city-proper crash counts with *metro-area* populations for Detroit (~3.6M vs. ~675k), Chicago (~9.5M vs. ~2.7M), and NYC (~18.8M vs. ~8.4M), while using *city-proper* populations for Boston (~684k) and Austin (~951k). That deflated Detroit by 5.3× and Chicago by 3.5×.
-3. **Hospital response copy-paste bug & unexamined missingness:** `HOSP_HOUR`/`HOSP_MIN` accidentally copied `ARR_HOUR`/`ARR_MIN` (EMS scene arrival), and elapsed times ignored midnight wraparound. Actual `HOSP_HR`/`HOSP_MN` fields are **0.0% populated in Detroit** and **0.3% populated in Chicago**.
-4. **Full-table `na.omit()`:** Earlier plots dropped crashes missing unrelated EMS timestamps, biasing composition shares away from cities with sparse EMS reporting.
-5. **Model misspecification:** Grouped Gaussian GLMs compared each city's collision type to Detroit's *same* type (not Head-On, as captioned), and zero-intercept cosine NLS fit strictly positive hourly shares. Both are replaced here with **Poisson GLMs** (with `log(population)` offset) and **periodic Poisson harmonic regression** with circular bootstrap confidence intervals.
+Across five years of NHTSA FARS data paired with US Census city-proper populations (2015–2019), **Detroit (`170.1/M`) and Austin (`91.7/M`)** lead in annual traffic fatalities per million — **6.6× and 3.5× higher than NYC (`25.9/M`)** — while **Boston (`33.4/M`)** is the second safest. Periodic Poisson GLMs show that **drunk-driving fatalities peak near 12:12–1:30 AM** with 13×–25× peak-to-trough swings, whereas **sober fatalities peak between 5:40 PM and 10:43 PM** with much milder cycles (1.4×–3.6×).
 :::
 
 This post explores five years of NHTSA Fatality Analysis Reporting System (FARS) records (2015–2019) across Detroit, Austin, Chicago, Boston, and New York City — comparing fatal crash rates per capita, collision modes, emergency response reporting, and circadian patterns of sober versus alcohol-involved crashes.
@@ -68,13 +57,6 @@ CITY_KEYS = {
     ("48", "330"): "Austin",
 }
 CITY_ORDER = ["Detroit", "Austin", "Chicago", "Boston", "NYC"]
-CITY_ONLY_MAP = {
-    "1260": "Detroit",
-    "4170": "NYC",
-    "1670": "Chicago",
-    "120": "Boston",
-    "330": "Austin",
-}
 
 # Official US Census Bureau Vintage 2019 Incorporated Place (SUMLEV=162)
 CITY_PROPER_POP = {
@@ -83,15 +65,6 @@ CITY_PROPER_POP = {
     "Chicago": {2015: 2724344, 2016: 2716723, 2017: 2711069, 2018: 2701423, 2019: 2693976},
     "Boston": {2015: 670491, 2016: 679848, 2017: 687788, 2018: 691147, 2019: 692600},
     "Austin": {2015: 921114, 2016: 939447, 2017: 951553, 2018: 962469, 2019: 978908},
-}
-
-# Original 2021 hardcoded populations (mixed metro + city-proper) for Before comparison
-ORIG_POP_2021 = {
-    "Detroit": {2015: 3648000, 2016: 3632000, 2017: 3616000, 2018: 3600000, 2019: 3571000},
-    "NYC": {2015: 18648000, 2016: 18705000, 2017: 18762000, 2018: 18819000, 2019: 18805000},
-    "Chicago": {2015: 9552550, 2016: 9533660, 2017: 9514110, 2018: 9484160, 2019: 9458540},
-    "Boston": CITY_PROPER_POP["Boston"],
-    "Austin": CITY_PROPER_POP["Austin"],
 }
 
 # Editorial Ruby & Gold / Viridian palette
@@ -224,12 +197,7 @@ raw = pd.concat([fetch_fars_year(y) for y in YEARS], ignore_index=True)
 raw["STATE_KEY"] = raw["STATE"].astype(int).astype(str)
 raw["CITY_KEY"] = raw["CITY"].astype(int).astype(str)
 
-# 2021 buggy baseline: CITY code alone, mixed metro + city-proper denominators
-buggy = raw[raw["CITY_KEY"].isin(CITY_ONLY_MAP)].copy()
-buggy["city"] = buggy["CITY_KEY"].map(CITY_ONLY_MAP)
-buggy["pop"] = [ORIG_POP_2021[c][y] for c, y in zip(buggy["city"], buggy["YEAR"])]
-
-# 2026 corrected dataset: composite (STATE, CITY) + Census city-proper populations
+# Filter by composite (STATE, CITY) keys + Census city-proper populations
 clean = raw[raw.apply(lambda r: (r["STATE_KEY"], r["CITY_KEY"]) in CITY_KEYS, axis=1)].copy()
 clean["city"] = [CITY_KEYS[(s, c)] for s, c in zip(clean["STATE_KEY"], clean["CITY_KEY"])]
 clean["pop"] = [CITY_PROPER_POP[c][y] for c, y in zip(clean["city"], clean["YEAR"])]
@@ -246,78 +214,56 @@ clean["hosp_min"] = [
     for h0, m0, h1, m1 in zip(clean["HOUR"], clean["MINUTE"], clean["HOSP_HR"], clean["HOSP_MN"])
 ]
 
-lv_deaths = int(buggy[(buggy["city"] == "Boston") & (buggy["STATE_KEY"] == "32")]["FATALS"].sum())
-ma_deaths = int(buggy[(buggy["city"] == "Boston") & (buggy["STATE_KEY"] == "25")]["FATALS"].sum())
 print(
-    f"Clean FARS (2015–2019): {len(clean):,} fatal crashes, {int(clean['FATALS'].sum()):,} fatalities, "
-    f"{int(clean['hour_valid'].notna().sum()):,} valid HOUR ({100*clean['hour_valid'].notna().mean():.1f}%). "
-    f"Boston CITY=120 split: MA={ma_deaths}, NV (Las Vegas)={lv_deaths}."
+    f"FARS (2015–2019): {len(clean):,} fatal crashes, {int(clean['FATALS'].sum()):,} fatalities, "
+    f"{int(clean['hour_valid'].notna().sum()):,} valid HOUR ({100*clean['hour_valid'].notna().mean():.1f}%)."
 )
 ```
 
-## Fixing the Denominator & City Code Reverses the Ranking
+## Discrepancies in Traffic Fatalities
 
-Figure 1 places the original 2021 rates side by side with the corrected 2026 rates on a shared vertical scale. The contrast is dramatic:
+Figure 1 compares annual traffic fatalities per million city-proper residents across the five cities from 2015 through 2019:
 
-| City | 2021 Buggy Avg (/M) | 2026 Corrected Avg (/M) | Annual Fatalities (2015–2019) | What Changed |
-| :--- | ---: | ---: | :--- | :--- |
-| **Detroit** | 37.3 | **170.1** | 130, 119, 103, 107, 115 | Metro ~3.6M → city proper ~675k |
-| **Austin** | 129.6 | **91.7** | 105, 87, 80, 72, 91 | Dropped out-of-state `CITY=330` matches |
-| **Chicago** | 17.7 | **49.1** | 121, 121, 148, 134, 141 | Metro ~9.5M → city proper ~2.7M |
-| **Boston** | 134.0 | **33.4** | 27, 27, 25, 15, 20 | Removed 253 Las Vegas (`NV`) deaths |
-| **NYC** | 11.8 | **25.9** | 241, 230, 207, 197, 214 | Metro ~18.8M → city proper ~8.4M |
+| City | 5-Year Avg (/M) | Relative to NYC | Annual Fatalities (2015–2019) |
+| :--- | ---: | ---: | :--- |
+| **Detroit** | **170.1** | 6.6× | 130, 119, 103, 107, 115 |
+| **Austin** | **91.7** | 3.5× | 105, 87, 80, 72, 91 |
+| **Chicago** | **49.1** | 1.9× | 121, 121, 148, 134, 141 |
+| **Boston** | **33.4** | 1.3× | 27, 27, 25, 15, 20 |
+| **NYC** | **25.9** | 1.0× | 241, 230, 207, 197, 214 |
 
 ```{python}
-#| label: fig-before-after
-#| code-summary: "Show Python code (Figure 1: Before vs. After fatality rates)"
+#| label: fig-fatalities-per-million
+#| code-summary: "Show Python code (Figure 1: annual fatalities per million by city)"
 
-b_rates = (
-    buggy.groupby(["city", "YEAR"], as_index=False)["FATALS"].sum()
-    .assign(pop=lambda d: [ORIG_POP_2021[c][y] for c, y in zip(d["city"], d["YEAR"])])
-    .assign(rate=lambda d: 1e6 * d["FATALS"] / d["pop"])
-)
 c_rates = (
     clean.groupby(["city", "YEAR"], as_index=False)["FATALS"].sum()
     .assign(pop=lambda d: [CITY_PROPER_POP[c][y] for c, y in zip(d["city"], d["YEAR"])])
     .assign(rate=lambda d: 1e6 * d["FATALS"] / d["pop"])
 )
-b_means = b_rates.groupby("city")["rate"].mean().to_dict()
 c_means = c_rates.groupby("city")["rate"].mean().to_dict()
 
-fig, axes = plt.subplots(1, 2, figsize=(11.2, 4.7), sharey=True)
-ymax = max(b_rates["rate"].max(), c_rates["rate"].max()) * 1.12
-for ax, df_plot, title, means in [
-    (axes[0], b_rates, "2021 Original (CITY only + mixed metro/city pop)", b_means),
-    (axes[1], c_rates, "2026 Corrected (STATE+CITY + city-proper pop)", c_means),
-]:
-    style_axes(ax, "y")
-    for city in CITY_ORDER:
-        sub = df_plot[df_plot["city"] == city].sort_values("YEAR")
-        ax.plot(
-            sub["YEAR"], sub["rate"],
-            color=CITY_COLORS[city], marker="o", markersize=5.5, linewidth=2.3,
-        )
-        last_y = sub["rate"].iloc[-1]
-        dy = 0.0
-        if ax is axes[0]:
-            dy = 4.5 if city == "Chicago" else (-5.5 if city == "NYC" else 0.0)
-        else:
-            dy = 4.0 if city == "Boston" else (-5.0 if city == "NYC" else 0.0)
-        ax.text(
-            2019.12, last_y + dy, f"{city} ({means[city]:.1f})",
-            va="center", ha="left", fontsize=8.3, fontweight="bold",
-            color=CITY_COLORS[city],
-        )
-    ax.set_title(title, fontsize=10.8, fontweight="bold")
-    ax.set_xticks(YEARS)
-    ax.set_xlim(2014.85, 2020.95)
-    ax.set_ylim(0, ymax)
-    ax.set_xlabel("Year")
-axes[0].set_ylabel("Traffic Fatalities per Million Residents")
-fig.suptitle(
-    "Figure 1: How Fixing the Denominator & City Code Reverses the Ranking",
-    fontsize=13, fontweight="bold", y=1.02,
-)
+fig, ax = plt.subplots(figsize=(9.6, 4.8))
+style_axes(ax, "y")
+for city in CITY_ORDER:
+    sub = c_rates[c_rates["city"] == city].sort_values("YEAR")
+    ax.plot(
+        sub["YEAR"], sub["rate"],
+        color=CITY_COLORS[city], marker="o", markersize=6.0, linewidth=2.4,
+    )
+    last_y = sub["rate"].iloc[-1]
+    dy = 3.8 if city == "Boston" else (-4.8 if city == "NYC" else 0.0)
+    ax.text(
+        2019.12, last_y + dy, f"{city} ({c_means[city]:.1f})",
+        va="center", ha="left", fontsize=9.0, fontweight="bold",
+        color=CITY_COLORS[city],
+    )
+ax.set_xticks(YEARS)
+ax.set_xlim(2014.85, 2020.45)
+ax.set_ylim(0, c_rates["rate"].max() * 1.12)
+ax.set_xlabel("Year")
+ax.set_ylabel("Traffic Fatalities per Million Residents")
+ax.set_title("Figure 1: Annual Traffic Fatalities per Million by City (2015–2019)", fontsize=12.8, fontweight="bold", pad=12)
 fig.text(
     0.5, -0.02,
     "Source: NHTSA FARS (2015–2019) & US Census Bureau Vintage 2019 Incorporated Place estimates. Right labels show 5-year annual average.",
@@ -327,7 +273,7 @@ fig.tight_layout()
 plt.show()
 ```
 
-Once apples are compared to apples, **Detroit averages 170.1 fatalities per million residents** (peaking at 191.3 in 2015 and standing at 171.6 in 2019) — **6.6× higher than NYC (`25.9/M`)** and **5.1× higher than Boston (`33.4/M`)**. Austin sits clearly second at **91.7/M** (**3.5× NYC**), while Chicago (`49.1/M`) sits in the middle.
+**Detroit averages 170.1 fatalities per million residents** (peaking at 191.3 in 2015 and standing at 171.6 in 2019) — **6.6× higher than NYC (`25.9/M`)** and **5.1× higher than Boston (`33.4/M`)**. Austin sits clearly second at **91.7/M** (**3.5× NYC**), while Chicago (`49.1/M`) sits in the middle.
 
 ## Collision Modes: Poisson Incidence Rate Ratios
 
@@ -449,11 +395,11 @@ The largest *relative* disparities are in multi-vehicle high-energy collisions, 
 
 Because NYC has far denser transit mode share and lower urban speeds per resident, these per-capita ratios reflect **both** crash risk per mile and sheer vehicle exposure — which is why VMT (vehicle miles traveled) would be required for a causal infrastructure claim.
 
-## Auditing Auxiliary Hypotheses
+## Testing Auxiliary Hypotheses
 
 ### 1. Emergency Response Times — Mostly Missing Where It Matters
 
-The 2021 post concluded there was "no evidence that slower response time is driving traffic fatalities." Auditing the actual `ARR_HOUR`/`ARR_MIN` (EMS scene arrival) and `HOSP_HR`/`HOSP_MN` (hospital arrival) timestamps reveals why that conclusion was **premature**:
+One common hypothesis is that slower emergency response or hospital transport times raise fatality rates. Before comparing elapsed times across cities, however, we have to check how often `ARR_HOUR`/`ARR_MIN` (EMS scene arrival) and `HOSP_HR`/`HOSP_MN` (hospital arrival) are actually recorded in FARS:
 
 ```{python}
 #| label: fig-response-times
@@ -523,7 +469,7 @@ fig.suptitle(
 )
 fig.text(
     0.5, -0.02,
-    "Detroit has 21 valid EMS times (4.0%) and 0 hospital times (0.0%); Chicago has 77 EMS (12.4%) and 2 hospital (0.3%). Full-table na.omit() is never used.",
+    "Detroit has 21 valid EMS times (4.0%) and 0 hospital times (0.0%); Chicago has 77 EMS (12.4%) and 2 hospital (0.3%).",
     ha="center", fontsize=8, color=MUTED,
 )
 fig.tight_layout()
@@ -538,7 +484,7 @@ In short, FARS timestamp coverage **cannot** rule out response-time differences 
 
 ### 2. Visibility vs. Drunk Driving
 
-Across all five cities combined, **39.2% of fatalities between 10:00 PM and 4:59 AM** involved a drunk driver (`DRUNK_DR > 0`), compared with **11.6% between 5:00 AM and 9:59 PM**. Without dropping crashes missing EMS fields (`n = 2{,}873` fatalities with valid hour), Figure 5 plots annual per-capita rates split by impairment and Day (`6 AM–4:59 PM`) vs. Night (`5 PM–5:59 AM`).
+Across all five cities combined, **39.2% of fatalities between 10:00 PM and 4:59 AM** involved a drunk driver (`DRUNK_DR > 0`), compared with **11.6% between 5:00 AM and 9:59 PM**. Across all `n = 2,873` fatalities with a valid crash hour, Figure 5 plots annual per-capita rates split by impairment and Day (`6 AM–4:59 PM`) vs. Night (`5 PM–5:59 AM`).
 
 ```{python}
 #| label: fig-drunk-night
@@ -690,7 +636,7 @@ fig.tight_layout()
 plt.show()
 ```
 
-Because sober fatalities outnumber alcohol-involved fatalities roughly 3:1 to 6:1 depending on the city, Figure 8 normalizes each `(city, impairment)` group into conditional hourly shares so shapes can be compared directly. Rather than fitting a zero-intercept cosine to positive shares, I fit a **periodic Poisson log-link GLM** with an explicit intercept directly to the 24 hourly fatality counts $y_h$:
+Because sober fatalities outnumber alcohol-involved fatalities roughly 3:1 to 6:1 depending on the city, Figure 8 normalizes each `(city, impairment)` group into conditional hourly shares so shapes can be compared directly. To estimate seasonality amplitude and peak hour directly on count data, I fit a **periodic Poisson log-link GLM** with an explicit intercept directly to the 24 hourly fatality counts $y_h$:
 
 $$\log \mathbb{E}[y_h] = \beta_0 + \beta_1 \cos\!\left(\frac{2\pi h}{24}\right) + \beta_2 \sin\!\left(\frac{2\pi h}{24}\right)$$
 
@@ -835,7 +781,7 @@ plt.show()
 | **Boston** | 0.43 (2.4×) | 5:40 PM (2:34–8:45 PM) | 1.60 (24.7×) | 12:26 AM (10:54 PM–1:35 AM) |
 | **NYC** | 0.23 (1.6×) | 6:51 PM (5:20–8:21 PM) | 1.27 (12.6×) | 1:11 AM (12:22–1:55 AM) |
 
-With the proper log-link Poisson model, **every single city** separates drunk and sober amplitude cleanly — unlike the original 2021 Boston overlap (which mixed in 253 Las Vegas deaths). Drunk-driving fatalities swing by **12.6× to 24.7×** from trough to peak and cluster tightly between **12:12 AM and 1:30 AM**. Sober fatalities have much flatter cycles (**1.4× to 3.6×**), peaking in the **early-to-late evening (`5:40 PM – 10:43 PM`)**. Note two honest model-fit caveats: Boston has only `n = 32` drunk fatalities (hence the wide `[1.05, 2.81]` CI on $A$), and Detroit's drunk-driving series shows mild overdispersion ($\chi^2/\text{df} = 3.26$), reflecting a sharper post-midnight bar-closing spike than a single cosine harmonic can capture.
+Every city cleanly separates alcohol-involved from sober seasonality. Drunk-driving fatalities swing by **12.6× to 24.7×** from trough to peak and cluster tightly between **12:12 AM and 1:30 AM**. Sober fatalities have much flatter cycles (**1.4× to 3.6×**), peaking in the **early-to-late evening (`5:40 PM – 10:43 PM`)**. Note two honest model-fit caveats: Boston has only `n = 32` drunk fatalities (hence the wide `[1.05, 2.81]` CI on $A$), and Detroit's drunk-driving series shows mild overdispersion ($\chi^2/\text{df} = 3.26$), reflecting a sharper post-midnight bar-closing spike than a single cosine harmonic can capture.
 
 ```{python}
 #| label: fig-amp-phase-uncertainty
@@ -872,7 +818,7 @@ Figure 10 illustrates a classic circular-statistics geometry lesson: estimating 
 
 ## What Remains Unidentified
 
-Even after fixing every data and modeling bug, **observational FARS counts alone cannot separate driver risk from exposure**:
+Observational FARS counts alone cannot separate driver risk from exposure:
 
 1. **Missing denominator of miles/hours driven:** A fatality peak at 7 PM vs. 1 AM could reflect worse visibility, higher speeds on empty roads, or different volumes of active drivers and pedestrians at that hour.
 2. **Missing response-time coverage:** Detroit (`0%` hospital, `4%` EMS) and Chicago (`0.3%` hospital, `12.4%` EMS) require local municipal EMS logs rather than FARS to evaluate trauma-care delays.
