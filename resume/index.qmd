@@ -29,8 +29,8 @@ title-block-banner: false
 
 ## Education
 
-- **University of Chicago** — M.S. in Computer Science (Specialization in High-Performance Computing), 2020
-- **University of Chicago** — B.S. in Statistics; B.A. in Economics, 2016
+- **University of Chicago**: M.S. in Computer Science (Specialization in High-Performance Computing), 2020
+- **University of Chicago**: B.S. in Statistics; B.A. in Economics, 2016
   - Undergraduate honors thesis in Economics presented at the **2016 Joint Statistical Meetings (ASA, Chicago)**; SPAAC Finalist.
 
 ## Technical Skills

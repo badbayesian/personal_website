@@ -19,10 +19,10 @@ Simulate circular cranberry-sauce walks live in your browser and watch every gue
 
 ::: {.callout-note}
 ## TL;DR
-Every other guest ($1 \dots 19$) has the exact same $\frac{1}{19} \approx 5.26\%$ chance of receiving the cranberry sauce last. Profiling 50,000 pure Python trials shows `random.randint()` dominates runtime — and JIT-compiling with **Numba** yields a **>40× speedup** (`12.99s` → `0.32s`).
+Every other guest ($1 \dots 19$) has the exact same $\frac{1}{19} \approx 5.26\%$ chance of receiving the cranberry sauce last. Profiling 50,000 pure Python trials shows `random.randint()` dominates runtime, and JIT-compiling with **Numba** yields a **>40× speedup** (`12.99s` → `0.32s`).
 :::
 
-This week, I will explore [FiveThirtyEight's Riddler](https://fivethirtyeight.com/features/can-you-pass-the-cranberry-sauce/) using simulation study and then talk about scaling up the simulation.
+When a probability puzzle resists quick intuition, Monte Carlo simulation in NumPy is the default fallback. In a scalar random-walk loop for [FiveThirtyEight's Riddler](https://fivethirtyeight.com/features/can-you-pass-the-cranberry-sauce/), **however**, replacing Python lists with NumPy runs **4.5× slower** than pure Python (`60.4s` vs. `13.0s`), and an 8-thread Go version runs **16× slower** than 1 thread (`136.1s` vs. `8.3s`). Reaching three-decimal accuracy across all 19 guests requires 50,000 trials, so unprofiled optimization wastes both CPU time and developer effort. Profiling with `cProfile` isolates `random.randint()` at over 70% of runtime, **Numba** cuts execution to **`0.32s` (>40× faster)**, and a three-line Gambler's Ruin argument proves the exact $\frac{1}{19}$ answer.
 
 | Code | Time (s) | Speedup |
 | :--- | ---: | ---: |
@@ -65,14 +65,14 @@ def pure_python_simulation(size: int) -> int:
     return last_pos
 ```
 
-As with any simulation study, we need to conduct many simulations. While the closed-form answer is $\frac{1}{19} \approx 0.05263$, I am more interested here in how quickly simulation converges — and how to make it fast.
+We need many trials to estimate these probabilities reliably. While the closed-form answer is $\frac{1}{19} \approx 0.05263$, the engineering question is how quickly simulation converges and how to make it fast.
 
 ::: {.callout-note collapse="false"}
 ## Why $\frac{1}{N-1}$? The 3-Line Symmetry Proof
-For any other guest $k \in \{1, \dots, N-1\}$ to receive the sauce last, the random walk must first visit both of $k$'s immediate neighbors ($k-1$ and $k+1$) before ever touching $k$. Stop the walk the instant it hits *either* neighbor: the remaining unvisited seats form an open arc of length $N - 1$ with $k$ at one end, the other neighbor at the opposite end, and the sauce sitting 1 step away from the other end — i.e., **classic symmetric Gambler's Ruin**, where reaching the far end (and leaving $k$ for last) has probability $\frac{1}{N - 1}$, completely independent of $k$.
+For any other guest $k \in \{1, \dots, N-1\}$ to receive the sauce last, the random walk must visit both of $k$'s immediate neighbors ($k-1$ and $k+1$) before touching $k$. Stop the walk the instant it hits *either* neighbor: the unvisited seats form an open arc of length $N - 1$ with $k$ at one end, the other neighbor at the opposite end, and the sauce 1 step away from that opposite end. That reduces the remainder to **symmetric Gambler's Ruin**, where reaching the far end (and leaving $k$ for last) has probability $\frac{1}{N - 1}$, independent of $k$.
 :::
 
-For example, if we run 1,000 rounds of the pure Python simulation, the probability of being the last person to receive the cranberry sauce is inaccurate in the first significant figure (the hundredths place) about half the time.
+At 1,000 trials of pure Python, the estimate misses the first significant figure (hundredths place) about half the time.
 
 ```python
 import sim_pure
@@ -83,7 +83,7 @@ sim_pure.main(20, 1000)
 ## [0.0, 0.049, 0.057, 0.051, 0.05, 0.04, 0.054, 0.067, 0.056, 0.059, 0.048, 0.057, 0.054, 0.043, 0.055, 0.05, 0.056, 0.053, 0.055, 0.046]
 ```
 
-While this example has some nice structure such that assuming equal probability of all outcomes is intuitive, other more complicated probability models don't have that luxury. Using the binomial standard error $\text{SE} = \sqrt{p(1 - p) / M}$ with $p = 1/19$, hitting $\text{SE} \approx 0.0010$ requires $M = 50{,}000$ trials — keeping **all 19 seat estimates simultaneously** within $\pm 0.003$ at roughly 95% confidence by a Bonferroni/union bound ($z_{1 - 0.05/(2 \cdot 19)} \approx 3.01$). With our pure Python pipeline, 50,000 simulations take about 13 seconds. We can benchmark and profile the code with the package `cProfile` to see where any bottlenecks are occurring.
+On problems without that symmetry, simulation has to guarantee precision numerically. Using the binomial standard error $\text{SE} = \sqrt{p(1 - p) / M}$ with $p = 1/19$, reaching $\text{SE} \approx 0.0010$ requires $M = 50{,}000$ trials, keeping **all 19 seat estimates simultaneously** within $\pm 0.003$ at roughly 95% confidence via Bonferroni/union bound ($z_{1 - 0.05/(2 \cdot 19)} \approx 3.01$). Pure Python needs about 13 seconds for 50,000 trials. Profiling with `cProfile` shows where that time goes.
 
 ```text
 cProfile.run("sim_pure.main(20, 50000)")
@@ -257,7 +257,7 @@ cProfile.run("sim_numba.main(20, 50000, 1)")
 
 #### Multicore Numba
 
-We can also leverage simple multicore tasks with Numba. In our case, each simulation is completely independent from one another. In other words, the result of any simulation does not influence the result of another simulation. Using that fact, we can distribute each simulation on different workers to try to make the program run even faster. With any parallelized work, the user needs to weigh the generally fixed time costs of distributing the work with the varied benefits of multiple workers.
+We can also distribute independent trials across CPU cores with `numba.prange`, weighing thread-launch overhead against the compute per worker.
 
 ```python
 for i in numba.prange(threads):
@@ -266,7 +266,7 @@ for i in numba.prange(threads):
 count = np.sum(count2d, axis=0)
 ```
 
-Unfortunately for us, there wasn't much of a difference between the single core vs parallelized simulation. This is most likely because the simulation is too small and so the fixed cost of parallelizing the work is of similar size to the benefit from it.
+Single-core and parallelized Numba ran at virtually the same speed (`0.32s`), because the total workload is small enough that thread coordination offsets the extra cores.
 
 ```text
 cProfile.run("sim_numba.main(20, 5000, 10)")
@@ -286,7 +286,7 @@ Numba is a great tool if you have nicely modular Python code that needs to run f
 ::: {.callout-note}
 ## Two Engineering Takeaways from the Companion Scripts
 - **Why preallocating in Python/NumPy underperformed:** Checking `try/except IndexError` inside the inner loop adds exception overhead on every step, and scalar-looping over one walk at a time wastes NumPy's vector engine. A genuinely vectorized NumPy version steps all $M$ walks forward simultaneously in lockstep (`pos = (pos + steps) % size` on a length-$M$ array, masking finished walks).
-- **Why [sim.go](sim.go) regressed under concurrency:** In the companion benchmark log ([report.txt](report.txt)), Go ran 1,000,000 walks in **`8.28s` on 1 thread**, yet slowed to **`136.08s` on 8 threads** — a 16× slowdown caused by lock contention on Go 1.x's global mutex-guarded `math/rand.Intn`. Giving each goroutine its own local `*rand.Rand` (or using Go 1.22's `math/rand/v2`) eliminates the contention completely.
+- **Why [sim.go](sim.go) regressed under concurrency:** In the companion benchmark log ([report.txt](report.txt)), Go ran 1,000,000 walks in **`8.28s` on 1 thread**, yet slowed to **`136.08s` on 8 threads** (a 16× slowdown caused by lock contention on Go 1.x's global mutex-guarded `math/rand.Intn`). Giving each goroutine its own local `*rand.Rand` (or using Go 1.22's `math/rand/v2`) eliminates that contention.
 :::
 
 | Code | Time (s) | Speedup |

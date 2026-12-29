@@ -17,7 +17,7 @@ Using Newberry Library historical boundary shapefiles via `USAboundaries`, `sf`,
 
 On September 3, 1783, the United States and Great Britain signed the Treaty of Paris. The Treaty ended the American Revolution, with Great Britain recognizing the United States as an independent nation. While the United States has existed for less than 250 years, its political boundaries have increased over 360%. We can use R to animate the growth of US borders over time.
 
-To present the borders of the US over time, we can use shapefiles to store geospatial information that can be plotted and modified. Luckily for us, the Newberry Library stores an atlas of the historical county boundaries of the US. You can either download the files on their website or use their package `USAboundaries` for direct access.
+To draw historical US borders over time, shapefiles store vector polygons that can be projected and animated. The Newberry Library maintains an atlas of historical county boundaries, accessible directly through the `USAboundaries` R package.
 
 ```r
 install.packages("USAboundaries")
@@ -64,7 +64,7 @@ head(maps)
 ## 6    116 North Carolina nc_state       1 1783-09-03 1790-04-01
 ```
 
-Before plotting our maps, there is one last important concept — projection. A projection is a method of mapping a 3D object (the Earth) onto a 2D sheet (a map). Regardless of the projection used, the image is unfortunately distorted in some manner. Usually, projections trade-off distortions between scale (or size) with shape. Projections may also create uneven distortions where some areas on the map have little distortion while others are heavily distorted. Many American maps use the [Albers projection](https://en.wikipedia.org/wiki/Albers_projection), as the distortions are minimal for the US area. An equal-area projection like Albers is also essential if you want to measure territorial growth quantitatively via `sf::st_area()` — conformal projections such as Mercator preserve local angles but inflate higher-latitude areas dramatically.
+Projection choice matters before plotting. Every map projection maps a 3D Earth onto a 2D sheet, trading off area distortion against shape distortion. Many US maps use the [Albers projection](https://en.wikipedia.org/wiki/Albers_projection) to minimize distortion across North America. An equal-area projection like Albers is also required when measuring territorial growth via `sf::st_area()`, because conformal projections such as Mercator preserve local angles while inflating higher-latitude areas.
 
 ![Albers projection. All the circles are identical in 3D space, however, they distort when mapped to 2D space. Note that the circles in North America are minimally distorted.](albers_projection.png){fig-align="center"}
 
@@ -91,11 +91,11 @@ filter(maps, year == "1784-09-03") %>%
        caption = "Thirteen Colonies + Vermont Republic")
 ```
 
-![United States (1784) — Thirteen Colonies + Vermont Republic](figures/unnamed-chunk-4-1.png){fig-align="center" .legacy-light-plot}
+![United States (1784): Thirteen Colonies + Vermont Republic](figures/unnamed-chunk-4-1.png){fig-align="center" .legacy-light-plot}
 
 ### Animating the map
 
-Since we stored our data in a geospatial dataframe, we can filter on year to animate the plots. The filtering happens with `transition_manual(year)`, which creates a new frame for the animation for each different year. With `{frame}` you can reference the frame if you want to change text to reflect the year of the map. For example, the function `historical_events(frame)` adds a subtitle with some historical events for that year. `gganimate` builds the animation lazily — it does not create the animation until `animated_map` or `animate()` is called. Depending on the complexity of the shapefile and the strength of your computer, generating the animation may take a couple of minutes.
+Filtering the spatial dataframe by year drives the animation via `transition_manual(year)`, creating one frame per year. `{frame}` exposes the frame index so `historical_events(frame)` updates the subtitle for each year. `gganimate` builds lazily until `animated_map` prints or `animate()` runs, and complex shapefiles take a few minutes to render.
 
 <details class="code-fold">
 <summary>Show R animation code</summary>

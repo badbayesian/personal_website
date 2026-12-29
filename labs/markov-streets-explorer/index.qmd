@@ -9,7 +9,7 @@ title-block-banner: false
 
 [&larr; Back to Labs](../index.html) &nbsp;&middot;&nbsp; [Read the original write-up &rarr;](../../blog/riddler-express-markov-streets/index.html)
 
-In **Riddler City**, you start driving **North**. At every intersection you randomly choose a turn — either **Standard** (50% left / 50% right) or **Extra Credit** (⅓ left / ⅓ right / ⅓ straight). After $n$ intersections, what is the probability you are heading North, East, South, or West?
+In **Riddler City**, you start driving **North**. At every intersection you randomly choose a turn under either the **Standard** rule (50% left / 50% right) or **Extra Credit** (⅓ left / ⅓ right / ⅓ straight). After $n$ intersections, what is the probability you are heading North, East, South, or West?
 
 Use the controls below to compare the **exact Markov chain distribution** against a **live Monte Carlo simulation** running directly in your browser (no server required).
 

@@ -13,7 +13,7 @@ execute:
 
 ::: {.callout-note}
 ## TL;DR
-Interactive 2018 Census tract maps reveal Washington, DC's sharp geographic divides in income, poverty, and demographics — context for the statehood debate — followed by the Riddler Classic solution: after 50, the next integer $N$ that is twice a square with $N+1$ centered pentagonal is **$N = 16,200$** ($N+1 = 16,201$).
+Interactive 2018 Census tract maps contrast Washington, DC's geographic divides in income, poverty, and demographics with its statehood debate, followed by the Riddler Classic solution: after 50, the next integer $N$ that is twice a square with $N+1$ centered pentagonal is **$N = 16,200$** ($N+1 = 16,201$).
 :::
 
 ```{=html}
@@ -51,7 +51,7 @@ Interactive 2018 Census tract maps reveal Washington, DC's sharp geographic divi
 </style>
 ```
 
-This week's Riddler Classic is inspired by the House's passage of legislation to make DC the 51st US state. The Riddler's prompt holds a special place in my heart, as someone both born and raised in Washington, DC. I still have my (202) - cell number. You can skip down to [here](#answer) for my answer to the Riddler Classic or keep reading for some brief context about DC.
+On paper, Washington, DC would rank first among US states in both GDP per capita and median household income. In Census tract data, **however**, prosperity stops at the Anacostia River and Rock Creek Park, while residents lack voting representation in Congress and federal veto power hangs over every local budget. As someone born and raised in DC (I still keep my 202 number), this week's Riddler Classic on DC statehood hits close to home. Skip down to [the puzzle](#answer) or inspect the city's spatial divides first.
 
 <details class="code-fold">
 <summary>Show R map code</summary>
@@ -85,7 +85,7 @@ As Wikipedia notes in their [Statehood movement in the District of Columbia](htt
 
 > If the District of Columbia were to become a state – based on 2018 figures – it would rank 49th by population (ahead of Vermont and Wyoming), 51st by area, 1st by GDP per capita, 1st by median household income, and 34th by total GDP.
 
-DC, unfortunately, serves as a microcosm of the many contradictions of the US. While DC may have the highest GDP per capita and median household income in the US, examining DC more closely illuminates a wide spread in both income and socio-economic status.
+DC serves as a microcosm of economic inequality in the US: headline averages hide wide dispersion in income and socioeconomic status across neighborhoods.
 
 ## Median Income by Census tract (2018)
 
@@ -121,7 +121,7 @@ As with many issues of wealth in the US, it is unsurprising that the income segr
 </div>
 ```
 
-African Americans have a long history in DC with many struggles that continue to this day. You can read more about historian Dr. Marya Annette McQuirter's work — including the *African American Heritage Trail Guide, Washington, DC* — on [maryamcquirter.com](https://maryamcquirter.com). While much progress has happened in DC, there is still much work to do.
+African Americans have a long history in DC with struggles that continue today. Historian Dr. Marya Annette McQuirter's work (including the *African American Heritage Trail Guide, Washington, DC*) is documented at [maryamcquirter.com](https://maryamcquirter.com).
 
 ![Black lives matter](blm.png){fig-align="center"}
 
@@ -140,9 +140,9 @@ While we await the final outcome of DC's proposed statehood (the Republican cont
 </div>
 ```
 
-The circle design would be pretty cool to have on the American flag, although I'd imagine some animosity over which state gains the center star. In the current version of the flag, all stars seem to hold equal weight, perhaps reflecting the weight of each state in the union. However, I digress, let's get back to the problem.
+A circular design would look striking on the flag, though picking a center star would invite debate among the states; the current grid gives every star equal visual weight. Returning to the puzzle:
 
-Luckily for us, we have a closed form of the centered pentagonal number which, if the next $N$ isn't too large, we can just brute force the calculation. Let's generate the first 100,000 centered pentagonal numbers.
+Because centered pentagonal numbers have a closed form, we can generate the first 100,000 candidates directly in R.
 
 ```r
 pen_generator <- function(x) {
@@ -176,7 +176,7 @@ stars[!is.na(stars)]
 ## [1]          1         51      16201    5216451 1679680801
 ```
 
-It looks like there aren't too many numbers with this property — out of 100,000 centered pentagonal candidates, only 5 hit, and the gaps grow exponentially. We can explain that exact spacing in four lines by reducing the puzzle to **Pell's equation**:
+Out of 100,000 centered pentagonal candidates, only 5 match, with exponentially growing gaps. Four lines reduce the puzzle to **Pell's equation**:
 
 1. Set $\frac{5k^2 + 5k + 2}{2} = 2m^2 + 1 \implies 5(k^2 + k) = 4m^2$.
 2. Because $5 \mid 4m^2$, write $m = 5t$, giving $k^2 + k = 20t^2$.
@@ -184,6 +184,6 @@ It looks like there aren't too many numbers with this property — out of 100,00
    $$x^2 - 80t^2 = 1.$$
 4. Starting from the fundamental solution $(x_1, t_1) = (9, 1)$ (which gives $N = 50$, $N + 1 = 51$), every subsequent solution obeys the exact recurrence $(x_{n+1}, t_{n+1}) = (9x_n + 80t_n,\; x_n + 9t_n)$.
 
-Because $x_n$ and $t_n$ grow asymptotically by $9 + \sqrt{80} \approx 17.94$ per step, $N_n = 50 t_n^2$ grows by $(9 + \sqrt{80})^2 = 161 + 18\sqrt{80} \approx 322\times$ at every jump — reproducing all five hits above (`1, 51, 16201, 5216451, 1679680801`) and immediately predicting the next pair after 1.68 billion: $N_5 = 540{,}852{,}001{,}250$ ($N_5 + 1 = 540{,}852{,}001{,}251$). For the original Riddler answer, $N + 1 = 16{,}201 \implies N = 16{,}200$.
+Because $x_n$ and $t_n$ grow asymptotically by $9 + \sqrt{80} \approx 17.94$ per step, $N_n = 50 t_n^2$ grows by $(9 + \sqrt{80})^2 = 161 + 18\sqrt{80} \approx 322\times$ at every jump, reproducing all five hits above (`1, 51, 16201, 5216451, 1679680801`) and immediately predicting the next pair after 1.68 billion: $N_5 = 540{,}852{,}001{,}250$ ($N_5 + 1 = 540{,}852{,}001{,}251$). For the original Riddler answer, $N + 1 = 16{,}201 \implies N = 16{,}200$.
 
 If you want to see how the plots were created, check out the [GitHub folder for this post](https://github.com/badbayesian/personal_website/tree/master/blog/taxation-without-representation) or view [flags.R](flags.R).

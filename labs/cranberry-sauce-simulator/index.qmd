@@ -11,7 +11,7 @@ title-block-banner: false
 
 You and $N - 1$ guests sit around a circular Thanksgiving table. You start at seat `0` holding the cranberry sauce. Each turn, whoever holds it passes it randomly to their left or right neighbor with equal probability until every guest has received it at least once.
 
-Surprising result: **every other guest ($1 \dots N - 1$) is equally likely to be last**, with exact probability $\frac{1}{N - 1}$. Run live simulations in your browser below to watch it converge!
+Every other guest ($1 \dots N - 1$) is equally likely to be last, with exact probability $\frac{1}{N - 1}$. Run simulations below to compare empirical frequencies against that uniform limit.
 
 ```{ojs}
 //| echo: false

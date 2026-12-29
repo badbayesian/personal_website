@@ -17,10 +17,10 @@ execute:
 
 ::: {.callout-note}
 ## TL;DR
-Across five years of NHTSA FARS data paired with US Census city-proper populations (2015–2019), **Detroit (`170.1/M`) and Austin (`91.7/M`)** lead in annual traffic fatalities per million — **6.6× and 3.5× higher than NYC (`25.9/M`)** — while **Boston (`33.4/M`)** is the second safest. Periodic Poisson GLMs show that **drunk-driving fatalities peak near 12:12–1:30 AM** with 13×–25× peak-to-trough swings, whereas **sober fatalities peak between 5:40 PM and 10:43 PM** with much milder cycles (1.4×–3.6×).
+Across five years of NHTSA FARS data paired with US Census city-proper populations (2015–2019), **Detroit (`170.1/M`) and Austin (`91.7/M`)** lead in annual traffic fatalities per million (**6.6× and 3.5× NYC's `25.9/M`**), while **Boston (`33.4/M`)** ranks second safest. Periodic Poisson GLMs show **drunk-driving fatalities peak between 12:12 AM and 1:30 AM** (13× to 25× peak-to-trough swings), whereas **sober fatalities peak between 5:40 PM and 10:43 PM** (1.4× to 3.6×).
 :::
 
-This post explores five years of NHTSA Fatality Analysis Reporting System (FARS) records (2015–2019) across Detroit, Austin, Chicago, Boston, and New York City — comparing fatal crash rates per capita, collision modes, emergency response reporting, and circadian patterns of sober versus alcohol-involved crashes.
+Municipal safety programs generally treat urban traffic deaths as a shared consequence of rush-hour congestion, impaired driving, and emergency response. In 2015–2019 NHTSA Fatality Analysis Reporting System (FARS) records across five major US cities, **however**, per-capita fatality rates diverge more than sixfold, and hourly fatality peaks fall well after evening rush hour. Programs calibrated on raw crash counts or rush-hour intuition misallocate enforcement whenever collision mixes and timestamp reporting diverge. Here, city-proper Census denominators establish that **Detroit (`170.1/M`) and Austin (`91.7/M`) run 6.6× and 3.5× NYC's rate (`25.9/M`)**; FARS response timestamps in Detroit and Chicago are too incomplete to evaluate trauma-care delays; and periodic Poisson GLMs place alcohol-involved peaks at **12:12–1:30 AM** (13×–25× swings), distinct from flatter evening sober peaks (**5:40–10:43 PM**).
 
 ## Data Pipeline & Reproducibility
 
@@ -273,11 +273,11 @@ fig.tight_layout()
 plt.show()
 ```
 
-**Detroit averages 170.1 fatalities per million residents** (peaking at 191.3 in 2015 and standing at 171.6 in 2019) — **6.6× higher than NYC (`25.9/M`)** and **5.1× higher than Boston (`33.4/M`)**. Austin sits clearly second at **91.7/M** (**3.5× NYC**), while Chicago (`49.1/M`) sits in the middle.
+**Detroit averages 170.1 fatalities per million residents** (peaking at 191.3 in 2015 and standing at 171.6 in 2019), **6.6× higher than NYC (`25.9/M`)** and **5.1× higher than Boston (`33.4/M`)**. Austin ranks second at **91.7/M** (**3.5× NYC**), and Chicago sits in the middle at **49.1/M**.
 
 ## Collision Modes: Poisson Incidence Rate Ratios
 
-In FARS, `MAN_COLL = 0` denotes *"Not Collision with Motor Vehicle in Transport"* — combining single-vehicle fixed-object crashes with pedestrian and cyclist fatalities — so I label it explicitly as **Single-Vehicle & Ped/Cyclist** rather than the vaguer "Non-Motor Vehicle." Across every city, that bucket dominates total deaths (Figure 2), led by Detroit (`105.5/M`), Austin (`59.1/M`), Chicago (`32.8/M`), Boston (`26.0/M`), and NYC (`20.3/M`).
+In FARS, `MAN_COLL = 0` denotes *"Not Collision with Motor Vehicle in Transport"*, combining single-vehicle fixed-object crashes with pedestrian and cyclist fatalities. I label it explicitly as **Single-Vehicle & Ped/Cyclist** rather than "Non-Motor Vehicle." That category dominates total deaths in every city (Figure 2), led by Detroit (`105.5/M`), Austin (`59.1/M`), Chicago (`32.8/M`), Boston (`26.0/M`), and NYC (`20.3/M`).
 
 ```{python}
 #| label: fig-collision-types
@@ -393,11 +393,11 @@ The largest *relative* disparities are in multi-vehicle high-energy collisions, 
 - **Single-Vehicle & Ped/Cyclist** ($n = 2{,}023$, $\chi^2/\text{df} = 1.39$): Detroit is **5.2×** NYC (`[4.6, 5.9]`), Austin is **2.9×** (`[2.6, 3.3]`), Chicago is **1.6×** (`[1.4, 1.8]`), and Boston is **1.3×** (`[1.0, 1.6]`).
 - **Front-to-Rear** ($n = 185$, $\chi^2/\text{df} = 0.65$): Detroit (`6.0×`) and Austin (`4.8×`) again stand sharply above NYC.
 
-Because NYC has far denser transit mode share and lower urban speeds per resident, these per-capita ratios reflect **both** crash risk per mile and sheer vehicle exposure — which is why VMT (vehicle miles traveled) would be required for a causal infrastructure claim.
+Because NYC has denser transit mode share and lower urban speeds per resident, these per-capita ratios blend crash risk per mile with total vehicle exposure. Separating those forces requires vehicle miles traveled (VMT) by city before drawing causal infrastructure claims.
 
 ## Testing Auxiliary Hypotheses
 
-### 1. Emergency Response Times — Mostly Missing Where It Matters
+### 1. Emergency Response Times and Missing Data
 
 One common hypothesis is that slower emergency response or hospital transport times raise fatality rates. Before comparing elapsed times across cities, however, we have to check how often `ARR_HOUR`/`ARR_MIN` (EMS scene arrival) and `HOSP_HR`/`HOSP_MN` (hospital arrival) are actually recorded in FARS:
 
@@ -478,9 +478,9 @@ plt.show()
 
 - **Detroit (`n = 526` crashes)** reports valid EMS scene arrivals on just **4.0% (`n = 21`)** of crashes and **0.0% (`n = 0`)** hospital arrivals.
 - **Chicago (`n = 623`)** reports EMS arrival on **12.4% (`n = 77`)** and hospital arrival on **0.3% (`n = 2`)**.
-- Only **Boston** (EMS `75.9%`, med `6m`; Hospital `46.3%`, med `24.5m`), **Austin** (EMS `42.1%`, med `8m`; Hospital `41.6%`, med `29m`), and **NYC** (EMS `17.6%`, med `7m`; Hospital `11.6%`, med `25m`) have enough coverage to inspect distributions — and even there, missingness may not be at random.
+- Only **Boston** (EMS `75.9%`, med `6m`; Hospital `46.3%`, med `24.5m`), **Austin** (EMS `42.1%`, med `8m`; Hospital `41.6%`, med `29m`), and **NYC** (EMS `17.6%`, med `7m`; Hospital `11.6%`, med `25m`) record enough timestamps to plot distributions, and missingness there may still be non-random.
 
-In short, FARS timestamp coverage **cannot** rule out response-time differences for Detroit or Chicago.
+FARS timestamp coverage cannot rule out response-time differences for Detroit or Chicago.
 
 ### 2. Visibility vs. Drunk Driving
 
@@ -521,12 +521,12 @@ for r_idx, dl in enumerate(["Drunk", "Sober"]):
             ax.set_xlabel("Year")
 handles, labels = axes[0, 0].get_legend_handles_labels()
 fig.legend(handles, labels, loc="lower center", ncol=5, bbox_to_anchor=(0.5, -0.02), frameon=False, fontsize=9)
-fig.suptitle("Figure 5: Fatalities per Million by City — Drunk/Sober × Day/Night", fontsize=13, fontweight="bold", y=1.01)
+fig.suptitle("Figure 5: Fatalities per Million by City (Drunk/Sober × Day/Night)", fontsize=13, fontweight="bold", y=1.01)
 fig.tight_layout(rect=[0, 0.03, 1, 0.98])
 plt.show()
 ```
 
-Detroit separates sharply from every other city in **both** sober nighttime crashes and drunk nighttime crashes — while sober daytime fatalities are also elevated. Normalizing inside each city (Figure 6) highlights how differently alcohol contributes to the fatality mix:
+Detroit separates from every other city in **both** sober nighttime and drunk nighttime crashes, and its sober daytime rate is also elevated. Normalizing inside each city (Figure 6) shows how differently alcohol shapes the fatality mix:
 
 ```{python}
 #| label: fig-within-city-shares
@@ -710,7 +710,7 @@ for ax, city in zip(axes, CITY_ORDER):
 axes[0].set_ylabel("Conditional Share of Fatalities")
 handles, labels = axes[0].get_legend_handles_labels()
 fig.legend(handles, labels, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.06), frameon=False, fontsize=9)
-fig.suptitle("Figure 8: Conditional Hourly Fatality Share — Drunk vs. Sober with Periodic Poisson Fit", fontsize=12.6, fontweight="bold", y=1.03)
+fig.suptitle("Figure 8: Conditional Hourly Fatality Share (Drunk vs. Sober)", fontsize=12.6, fontweight="bold", y=1.03)
 fig.tight_layout()
 plt.show()
 ```
@@ -761,7 +761,7 @@ ax.set_xlabel("Estimated Peak Hour (midnight-centered circular axis)")
 ax.set_title("Peak Fatality Hour (95% Circular Bootstrap CI)", fontsize=10.8, fontweight="bold")
 ax.legend(loc="lower left", fontsize=8.6)
 fig.suptitle(
-    "Figure 9: Periodic Poisson GLM — Drunk Driving Peaks Near Midnight with Far Larger Amplitude",
+    "Figure 9: Periodic Poisson GLM Amplitude and Peak Fatality Hour",
     fontsize=12.4, fontweight="bold", y=1.02,
 )
 fig.text(
@@ -781,7 +781,7 @@ plt.show()
 | **Boston** | 0.43 (2.4×) | 5:40 PM (2:34–8:45 PM) | 1.60 (24.7×) | 12:26 AM (10:54 PM–1:35 AM) |
 | **NYC** | 0.23 (1.6×) | 6:51 PM (5:20–8:21 PM) | 1.27 (12.6×) | 1:11 AM (12:22–1:55 AM) |
 
-Every city cleanly separates alcohol-involved from sober seasonality. Drunk-driving fatalities swing by **12.6× to 24.7×** from trough to peak and cluster tightly between **12:12 AM and 1:30 AM**. Sober fatalities have much flatter cycles (**1.4× to 3.6×**), peaking in the **early-to-late evening (`5:40 PM – 10:43 PM`)**. Note two honest model-fit caveats: Boston has only `n = 32` drunk fatalities (hence the wide `[1.05, 2.81]` CI on $A$), and Detroit's drunk-driving series shows mild overdispersion ($\chi^2/\text{df} = 3.26$), reflecting a sharper post-midnight bar-closing spike than a single cosine harmonic can capture.
+Every city cleanly separates alcohol-involved from sober seasonality. Drunk-driving fatalities swing by **12.6× to 24.7×** from trough to peak and cluster between **12:12 AM and 1:30 AM**. Sober fatalities follow flatter cycles (**1.4× to 3.6×**) peaking in the **evening (`5:40 PM – 10:43 PM`)**. Two model-fit limits apply: Boston has only `n = 32` drunk fatalities (producing the wide `[1.05, 2.81]` CI on $A$), and Detroit's drunk-driving series exhibits mild overdispersion ($\chi^2/\text{df} = 3.26$), consistent with a sharper post-midnight bar-closing spike than a single cosine harmonic captures.
 
 ```{python}
 #| label: fig-amp-phase-uncertainty
@@ -809,12 +809,12 @@ fig.legend(
     ["Sober", "Drunk"],
     loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.06), frameon=False, fontsize=9,
 )
-fig.suptitle("Figure 10: Bootstrap Amplitude vs. Peak Hour — Phase Uncertainty Explodes as A → 0", fontsize=12.6, fontweight="bold", y=1.03)
+fig.suptitle("Figure 10: Bootstrap Amplitude vs. Peak Hour (Phase Uncertainty as A → 0)", fontsize=12.6, fontweight="bold", y=1.03)
 fig.tight_layout()
 plt.show()
 ```
 
-Figure 10 illustrates a classic circular-statistics geometry lesson: estimating the peak of a nearly flat wave is inherently noisy. As amplitude $A \to 0$ — most clearly in **Chicago sober crashes (`A = 0.17`)** and **Boston sober crashes (`n = 78`)** — the bootstrap cloud fans horizontally across six or more hours, whereas the tightly peaked drunk-driving clouds pin the peak hour to roughly a ±35-minute band.
+Estimating the peak hour of a nearly flat wave yields wide phase variance. As amplitude $A \to 0$ (most visibly in **Chicago sober crashes, `A = 0.17`**, and **Boston sober crashes, `n = 78`**), the bootstrap cloud fans horizontally across six or more hours; the steeper drunk-driving waves pin the peak hour within roughly ±35 minutes.
 
 ## What Remains Unidentified
 
@@ -824,4 +824,4 @@ Observational FARS counts alone cannot separate driver risk from exposure:
 2. **Missing response-time coverage:** Detroit (`0%` hospital, `4%` EMS) and Chicago (`0.3%` hospital, `12.4%` EMS) require local municipal EMS logs rather than FARS to evaluate trauma-care delays.
 3. **Single-harmonic simplification:** Adding a second harmonic ($4\pi h / 24$) or a negative-binomial likelihood would better capture the sharp bar-closing peak in Detroit ($\chi^2/\text{df} = 3.26$) and the evening rush bump in sober crashes.
 
-*Reproducibility:* This post is a self-contained executable Quarto notebook — click **`</> Code`** at top-right to view or download the full `.qmd` source. Every figure and metric above is rendered and frozen directly from official NHTSA FARS (2015–2019) CSV archives cached in `/tmp/fars_cache`. *(Comparing languages? See the side-by-side [pure-R edition](r-version.html).)*
+*Reproducibility:* This post is a self-contained executable Quarto notebook. Click **`</> Code`** at top-right to view or download the full `.qmd` source. All figures and metrics are rendered and frozen from official NHTSA FARS (2015–2019) CSV archives cached in `/tmp/fars_cache`. *(Comparing languages? See the side-by-side [pure-R edition](r-version.html).)*

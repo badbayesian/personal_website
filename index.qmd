@@ -1,5 +1,5 @@
 ---
-pagetitle: "badbayesian — Daniel Silva-Inclan"
+pagetitle: "badbayesian | Daniel Silva-Inclan"
 image: "assets/images/og-card.jpg"
 page-layout: full
 toc: false

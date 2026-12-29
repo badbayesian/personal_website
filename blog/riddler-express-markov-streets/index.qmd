@@ -18,10 +18,10 @@ Modeling turns as a 4-state Markov chain gives exact answers directly via matrix
 
 ::: {.callout-tip}
 ## Try the Interactive Companion
-Play with intersection counts and compare exact Markov transition powers against live Monte Carlo walks in the [Markov Streets Live Simulator](../../labs/markov-streets-explorer/index.html) — now supporting **both Standard and Extra Credit modes** right in your browser.
+Play with intersection counts and compare exact Markov transition powers against live Monte Carlo walks in the [Markov Streets Live Simulator](../../labs/markov-streets-explorer/index.html) (supporting **both Standard and Extra Credit modes** in your browser).
 :::
 
-This week, I will solve [FiveThirtyEight's Riddler Express](https://fivethirtyeight.com/features/can-you-connect-the-dots/) using two methods: math and simulation study.
+Monte Carlo simulation handles arbitrary random-walk rules, **but** its error shrinks only as $1/\sqrt{M}$, leaving noisy estimates after thousands of runs. For [FiveThirtyEight's Riddler Express](https://fivethirtyeight.com/features/can-you-connect-the-dots/), modeling headings as a 4-state Markov chain solves both variants exactly in one matrix power (`0.5` and $\frac{4{,}921}{19{,}683}$), and the chain's periodicity and eigenvalues explain why.
 
 ## Riddler Express
 
@@ -31,23 +31,23 @@ This week, I will solve [FiveThirtyEight's Riddler Express](https://fivethirtyei
 
 This problem reminds me of when I used to walk home from work in downtown Chicago before Covid-19. I'd somewhat randomly turn left and right with the traffic lights to get home as fast as I could. This problem is a bit different so let's first visualize the problem by simulating one experiment.
 
-![Driver can turn left or right based on what direction they are facing at each intersection — [Code to generate gif](create_riddler_streets_gif.R)](figures/riddler_streets.gif){fig-align="center"}
+![Driver can turn left or right based on current heading. [Code to generate gif](create_riddler_streets_gif.R)](figures/riddler_streets.gif){fig-align="center"}
 
-In this experiment, the driver started facing North but ended up facing South after driving through 10 intersections. With the computational approach, we would need to simulate the experiment many times and count the number of times the driver ended up facing North. While the computational method is conceptually straightforward, I find that the mathematical approach is actually easier to solve once the theory is understood.
+In this run, the driver started facing North and ended facing South after 10 intersections. Simulation would repeat this experiment thousands of times and count North outcomes. The Markov formulation solves it directly in one step.
 
-## Mathematical — Graph Theory and Markov Chains
+## Mathematical: Graph Theory and Markov Chains
 
-We can mathematize the description with a network graph to answer the question at hand. Specifically, the network graph represents the current direction of the driver as a node and represents which direction the driver can turn to given the current direction of the driver as an edge pointing from one node towards another node. That relationship is presented visually below with either a graph or with a transition matrix (bottom right).
+We represent the problem as a directed graph: each heading is a node, and each allowed turn is a directed edge. The figure below displays both the graph and its transition matrix (bottom right).
 
-![How to read: graph — nodes are the current direction, edges are possible turns; transition matrix — row is current direction, column is next direction. [LaTeX code for graph](markov_streets.tex)](figures/riddle_streets_both.png){fig-align="center" .legacy-light-plot}
+![Graph nodes represent current direction and edges represent allowed turns; matrix rows represent current direction and columns represent next direction. [LaTeX code for graph](markov_streets.tex)](figures/riddle_streets_both.png){fig-align="center" .legacy-light-plot}
 
 A concrete example to read the graph is when the driver is facing north (on the North node), they can either turn West or East (there is an edge pointing from the North node to West node and East node).
 
-There is one more property we need to invoke before we can answer the question. That property is that the probability of where the driver will turn relies only on where the driver is currently facing. In statistical language, this is called the Markov Property and this allows us to simply raise the transition matrix $n$ times. Hence, if $A$ is the transition matrix with one step then $A^n$ is the transition matrix after $n$ steps. More concretely with our example:
+The next turn depends only on the current heading, not the earlier path. That Markov property lets us raise the one-step transition matrix $A$ to the $n$-th power to obtain the $n$-step transition probabilities:
 
-$A^n =$ the probability that the driver will end up facing direction $x$ given the driver started with direction $y$ after driving through $n$ intersections.
+$$(A^n)_{y,x} = P(\text{heading } x \text{ after } n \text{ intersections} \mid \text{start heading } y).$$
 
-It's worth noting that we are doing matrix multiplication as opposed to element-by-element multiplication. In Python, `A^n` is bitwise XOR (and `A**n` is element-wise power), while `np.linalg.matrix_power(A, 10)` computes the matrix power $A^{10}$.
+We need matrix multiplication rather than element-wise exponentiation: in Python, `A^n` is bitwise XOR (and `A**n` is element-wise power), while `np.linalg.matrix_power(A, 10)` computes $A^{10}$.
 
 We can calculate $A^n$ in Python as:
 
@@ -82,7 +82,7 @@ With the theory we have set up, finding the answer to the extra credit problem i
 
 This example is almost identical to the previous example with the extra twist that now you can drive straight through. Note that if you drive straight through, then you continue to face the direction you were currently facing. In Graph Theory terms, this means that given any state, $i$, we can travel to that state, $i$, again. Graphically, that is shown with a loop connecting a node to itself.
 
-![Driver can turn left, right, or drive straight through at each intersection — [LaTeX code for graph](markov_streets_extra.tex)](figures/riddle_streets_both_extra.png){fig-align="center" .legacy-light-plot}
+![Driver can turn left, right, or drive straight through at each intersection. [LaTeX code for graph](markov_streets_extra.tex)](figures/riddle_streets_both_extra.png){fig-align="center" .legacy-light-plot}
 
 ```python
 import numpy as np
@@ -111,12 +111,12 @@ The answer is ~~0.25~~, more precisely $0.2500127 = \frac{4,921}{19,683}$.
 
 Matrix powers give the right numbers immediately, and two structural properties explain *why* they look so clean:
 
-- **Standard chain $A$ is bipartite (period 2):** Turning 90° always swaps the axis of travel — odd intersections must face East/West, and even intersections must face North/South. Because the two directions on each axis are symmetric, $(A^{2k})_{\text{N,N}} = \frac{1}{2}$ for *every* positive even $2k$ (and $0$ for every odd step).
+- **Standard chain $A$ is bipartite (period 2):** Turning 90° always swaps the axis of travel, so odd intersections must face East/West and even intersections must face North/South. Because both directions on each axis are symmetric, $(A^{2k})_{\text{N,N}} = \frac{1}{2}$ for *every* positive even $2k$ (and $0$ for every odd step).
 - **Extra-credit chain $B$ is a symmetric circulant matrix:** Its first row $(\frac{1}{3}, \frac{1}{3}, 0, \frac{1}{3})$ gives discrete-Fourier eigenvalues $\lambda_k = \frac{1}{3}\!\left(1 + 2\cos\!\frac{\pi k}{2}\right) \in \left\{1,\; \frac{1}{3},\; -\frac{1}{3},\; \frac{1}{3}\right\}$. Averaging $\lambda_k^n$ gives the exact closed form for any $n$:
   $$(B^n)_{\text{N,N}} = \frac{1}{4}\!\left(1 + 2\left(\frac{1}{3}\right)^n + \left(-\frac{1}{3}\right)^n\right).$$
   At $n = 10$, the two positive $\frac{1}{3}$ terms and one $-\frac{1}{3}$ term combine to $\frac{1}{4}(1 + 3^{-9}) = \frac{4{,}921}{19{,}683} \approx 0.2500127$. With spectral gap $1 - \frac{1}{3} = \frac{2}{3}$, deviations from the stationary distribution $\frac{1}{4}$ shrink by a factor of 3 at every intersection.
 
-## Simulation Study — with Python
+## Simulation Study in Python
 
 Let's say fancy math isn't your thing, and you want to actually simulate the experiments. In that case, we take similar ideas of state and flow to design our program.
 
