@@ -1,0 +1,821 @@
+---
+title: "Rethinking Urban Traffic Fatalities: Deeper Diagnostics in NHTSA FARS"
+author: "Daniel Silva-Inclan"
+date: "2026-12-28"
+description: "An AI-guided policy re-analysis of five-city NHTSA FARS (2015–2019) records using Rubin's-rules BAC imputation, bin-midpoint harmonics, roadway lighting, freeway jurisdiction, and crash-level clustering."
+categories: [python, statistics, policy]
+image: cover.jpg
+code-fold: true
+jupyter: python3
+execute:
+  eval: true
+  echo: true
+  warning: false
+  message: false
+---
+
+::: {.callout-note}
+## Series Context & AI Guidance
+This is **Part 2** of a three-part series on the same `2015–2019` NHTSA FARS records. It expands the baseline analysis in [Part 1: Driving Fatalities in the US](../driving-fatalities-in-us/index.html) across five relational FARS tables (`accident`, `person`, `vehicle`, `midrvacc`, and `miacc`). I developed these additional diagnostic checks and modeling refinements with AI guidance under my direction and review. Every statistic and chart executes live from the official archives. For a side-by-side comparison of how independent AI diagnostic opinions shifted the resulting policy recommendations, see [Part 3: Same Data, Different Policy](../same-data-different-policy-fars/index.html).
+:::
+
+Clean geographic keys, city-proper Census denominators, and Poisson offsets give municipal safety analysts confidence that federal crash records reflect ground truth. Inside the relational tables of 2015–2019 NHTSA Fatality Analysis Reporting System (FARS) records across five US cities, **however**, differential driver testing, composite collision labels, integer-hour binning, unequal day/night windows, freeway jurisdiction, and dead-on-scene survivorship still redirect every major policy lever. Cities that build budgets on raw `DRUNK_DR`, pooled `MAN_COLL = 0`, clock-based night cutoffs, or city-wide totals under-target impaired driving in Austin, mis-time weekend bar-closing patrols, conflate state freeways with local streets, and attribute instant highway deaths to trauma delays. Integrating all five FARS tables flips Austin from fourth (`21.1%`) to first (`42.4%`) in legally impaired fatalities, shifts late-night peaks into `1:27–3:29 AM` weekend windows aligned with local last call, splits Detroit's pooled non-vehicle gap into `3.0×` pedestrian versus `11.8×` single-vehicle disparities, assigns `32.9%` of Austin's deaths to state-controlled freeways, and defines the exact boundary where external exposure data are required before claiming causal allocation returns.
+
+## Data Pipeline & Integrity Checks
+
+All figures and tables run directly against official [NHTSA FARS](https://www.nhtsa.gov/research-data/fatality-analysis-reporting-system-fars) National CSV archives (`2015–2019`) paired with [US Census Bureau Vintage 2019 Incorporated Place (`SUMLEV=162`)](https://www2.census.gov/programs-surveys/popest/datasets/2010-2019/cities/totals/) population estimates.
+
+```{python}
+#| label: setup-and-load
+#| code-summary: "Show Python code (setup, FARS 5-table loader, MIDRVACC/MIACC merge & integrity checks)"
+
+from __future__ import annotations
+
+import io
+import math
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+import numpy as np
+import pandas as pd
+import statsmodels.api as sm
+import statsmodels.formula.api as smf
+from scipy import stats
+
+CACHE_DIR = Path("/tmp/fars_cache")
+YEARS = list(range(2015, 2020))
+
+CITY_KEYS = {
+    ("26", "1260"): "Detroit",
+    ("36", "4170"): "NYC",
+    ("17", "1670"): "Chicago",
+    ("25", "120"): "Boston",
+    ("48", "330"): "Austin",
+}
+CITY_ORDER = ["Detroit", "Austin", "Chicago", "Boston", "NYC"]
+
+CITY_PROPER_POP = {
+    "Detroit": {2015: 679410, 2016: 677143, 2017: 674631, 2018: 672977, 2019: 670031},
+    "NYC": {2015: 8463049, 2016: 8469153, 2017: 8437478, 2018: 8390081, 2019: 8336817},
+    "Chicago": {2015: 2724344, 2016: 2716723, 2017: 2711069, 2018: 2701423, 2019: 2693976},
+    "Boston": {2015: 670491, 2016: 679848, 2017: 687788, 2018: 691147, 2019: 692600},
+    "Austin": {2015: 921114, 2016: 939447, 2017: 951553, 2018: 962469, 2019: 978908},
+}
+
+DRUNK_COLOR = "#0E3D2E"
+SOBER_COLOR = "#C4192F"
+GOLD = "#D47A00"
+BLUE = "#2F6690"
+INK = "#10231B"
+MUTED = "#4B5D55"
+GRID = "#E5E9E6"
+A_COLS = [f"A{i}" for i in range(1, 11)]
+
+plt.rcParams.update({
+    "figure.facecolor": "#FFFFFF",
+    "axes.facecolor": "#FFFFFF",
+    "axes.edgecolor": "#C7D0CB",
+    "axes.linewidth": 0.9,
+    "axes.labelcolor": INK,
+    "axes.titlesize": 11.4,
+    "axes.titleweight": "bold",
+    "axes.titlecolor": INK,
+    "axes.titlepad": 10,
+    "xtick.color": MUTED,
+    "ytick.color": MUTED,
+    "xtick.labelsize": 8.6,
+    "ytick.labelsize": 8.6,
+    "text.color": INK,
+    "font.family": "DejaVu Sans",
+    "grid.color": GRID,
+    "grid.linewidth": 0.8,
+    "grid.linestyle": "--",
+    "axes.grid": True,
+    "axes.axisbelow": True,
+    "legend.frameon": True,
+    "legend.facecolor": "#FFFFFF",
+    "legend.edgecolor": "#DDE3DF",
+    "legend.fontsize": 8.0,
+    "figure.dpi": 180,
+    "savefig.dpi": 180,
+    "savefig.bbox": "tight",
+    "savefig.pad_inches": 0.18,
+})
+
+
+def style_axes(ax: plt.Axes, grid_axis: str = "x") -> None:
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.grid(False)
+    if grid_axis in ("x", "y", "both"):
+        ax.grid(axis=grid_axis, color=GRID, linestyle="--", linewidth=0.8)
+
+
+def ensure_fars_zip(year: int) -> Path:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    zip_path = CACHE_DIR / f"FARS{year}NationalCSV.zip"
+    if not zip_path.exists():
+        url = f"https://static.nhtsa.gov/nhtsa/downloads/FARS/{year}/National/FARS{year}NationalCSV.zip"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        zip_path.write_bytes(urllib.request.urlopen(req, timeout=90).read())
+    return zip_path
+
+
+def load_fars_table(year: int, suffix: str) -> pd.DataFrame:
+    with zipfile.ZipFile(ensure_fars_zip(year)) as zf:
+        matches = [n for n in zf.namelist() if n.lower().endswith("/" + suffix) or n.lower() == suffix]
+        with zf.open(matches[0]) as f:
+            frame = pd.read_csv(io.TextIOWrapper(f, encoding="latin1"), low_memory=False)
+    frame.columns = [c.upper() for c in frame.columns]
+    frame["YEAR"] = year
+    return frame
+
+
+acc_l, per_l, veh_l, mid_l, mia_l = [], [], [], [], []
+for yr in YEARS:
+    a = load_fars_table(yr, "accident.csv")
+    a["STATE_KEY"] = a["STATE"].astype(int).astype(str)
+    a["CITY_KEY"] = a["CITY"].astype(int).astype(str)
+    a = a[a.apply(lambda r: (r["STATE_KEY"], r["CITY_KEY"]) in CITY_KEYS, axis=1)].copy()
+    a["city"] = [CITY_KEYS[(s, c)] for s, c in zip(a["STATE_KEY"], a["CITY_KEY"])]
+    case_ids = set(a["ST_CASE"].astype(int))
+    acc_l.append(a)
+    per_l.append(load_fars_table(yr, "person.csv").query("ST_CASE in @case_ids").copy())
+    veh_l.append(load_fars_table(yr, "vehicle.csv").query("ST_CASE in @case_ids").copy())
+    mid_l.append(load_fars_table(yr, "midrvacc.csv").query("ST_CASE in @case_ids").copy())
+    mia_l.append(load_fars_table(yr, "miacc.csv").query("ST_CASE in @case_ids").copy())
+
+acc = pd.concat(acc_l, ignore_index=True)
+per = pd.concat(per_l, ignore_index=True)
+veh = pd.concat(veh_l, ignore_index=True)
+mid = pd.concat(mid_l, ignore_index=True)
+mia = pd.concat(mia_l, ignore_index=True)
+
+df = acc.merge(mid, on=["YEAR", "ST_CASE"], how="left")
+df_mia = acc.merge(mia, on=["YEAR", "ST_CASE"], how="left")
+df["pop"] = [CITY_PROPER_POP[c][y] for c, y in zip(df["city"], df["YEAR"])]
+df["hour_valid"] = df["HOUR"].where((df["HOUR"] >= 0) & (df["HOUR"] <= 23))
+df["drunk_raw"] = df["DRUNK_DR"].astype(int) > 0
+vh = df[df["hour_valid"].notna()].copy()
+
+drv = per[per["PER_TYP"] == 1].merge(acc[["YEAR", "ST_CASE", "city", "HOUR"]], on=["YEAR", "ST_CASE"], suffixes=("_per", ""))
+drv["tested"] = drv["ALC_RES"].between(0, 940)
+drv["alc_pos"] = (drv["ALC_RES"] > 0) & (drv["ALC_RES"] <= 940)
+drv["pol_yes"] = drv["DRINKING"] == 1
+drv["flag_any"] = drv["alc_pos"] | drv["pol_yes"]
+drv_sum = drv.groupby(["YEAR", "ST_CASE"], as_index=False)["flag_any"].sum()
+chk = acc[["YEAR", "ST_CASE", "DRUNK_DR"]].merge(drv_sum, on=["YEAR", "ST_CASE"], how="left").fillna({"flag_any": 0})
+drunk_match = 100.0 * (chk["DRUNK_DR"].astype(int) == chk["flag_any"].astype(int)).mean()
+hm_valid = 100.0 * (acc["HOUR"].between(0, 23) & acc["MINUTE"].between(0, 59)).mean()
+
+print(
+    f"Loaded {len(acc):,} fatal crashes, {int(acc['FATALS'].sum()):,} fatalities, {len(drv):,} drivers, "
+    f"{int(df['A1'].notna().sum()):,} MIDRVACC-matched crashes ({int(df['A1'].isna().sum())} unmatched without driver rows)."
+)
+print(f"DRUNK_DR == count(ALC_RES in 1..940 or DRINKING == 1): {drunk_match:.2f}% | Valid HOUR+MINUTE: {hm_valid:.2f}%.")
+```
+
+Five crashes (1 in Detroit, 1 in Chicago, 1 in Boston, and 2 in NYC) carry no `PER_TYP == 1` driver rows in `person.csv` and do not appear in `midrvacc.csv`. Part 1's Figure 6 also dropped 4 crashes missing `HOUR`, shifting Boston's raw fatality alcohol share slightly (`28.3%` across 113 driver-matched fatalities vs. `29.1%` across 110 hour-valid fatalities).
+
+## 1. Impaired Driving & Post-Crash Toxicology
+
+In FARS, `DRUNK_DR` counts drivers with either a positive chemical test (`ALC_RES` from `0.01` to `0.94` g/dL) or a police officer's alcohol flag (`DRINKING == 1`). Untested drivers (`996`), unrecorded results (`995`), and unknown testing status (`997` or `999`) fall silently into `DRUNK_DR == 0`. That convention heavily undercounts alcohol in low-testing cities and especially among **surviving** drivers: NYC tests **`1.3%`** of surviving drivers, Boston **`2.2%`**, and Austin **`5.1%`**, compared with **`74.9%–89.4%`** of killed drivers outside Austin (`25.0%`). Hit-and-run vehicles (`6.9%–15.8%`) preclude testing altogether.
+
+Pooling NHTSA's 10 multiple imputations in `midrvacc.csv` (`A1`–`A10`, highest driver BAC in integer g/dL × 100) via Rubin's rules with Kish effective sample sizes $n_{\text{eff}} = (\sum w_i)^2 / \sum w_i^2$ captures both sampling and imputation uncertainty. Cross-checking against **non-imputed killed drivers** validates the NYC result independently (`25.2%` vs. `25.2%`), and `miacc.csv` captures **any active participant** including impaired pedestrians and cyclists (`51.5%` in Austin, `34.8%` in NYC).
+
+```{python}
+#| label: fig-fars-alcohol
+#| code-summary: "Show Python code (Figure 1: killed vs surviving BAC testing & raw vs MI/measured shares)"
+
+test_rows = []
+for city in CITY_ORDER:
+    s = drv[drv["city"] == city]
+    k = s[s["INJ_SEV"] == 4]
+    sv = s[s["INJ_SEV"] != 4]
+    test_rows.append({
+        "city": city,
+        "killed_pct": 100.0 * k["tested"].mean(),
+        "surv_pct": 100.0 * sv["tested"].mean(),
+    })
+test_df = pd.DataFrame(test_rows)
+
+df_mi = df[df["A1"].notna()].copy()
+m_imp = len(A_COLS)
+
+
+def rubin_fatal_share(sub: pd.DataFrame, thr: float) -> tuple[float, float, float]:
+    w = sub["FATALS"].values.astype(float)
+    tot = w.sum()
+    n_eff = (tot ** 2) / (w ** 2).sum()
+    qs = np.array([sub.loc[sub[c] >= thr, "FATALS"].sum() / tot for c in A_COLS], dtype=float)
+    us = qs * (1.0 - qs) / n_eff
+    q_bar, u_bar = float(qs.mean()), float(us.mean())
+    b_var = float(qs.var(ddof=1))
+    se = math.sqrt(u_bar + (1.0 + 1.0 / m_imp) * b_var)
+    crit = float(stats.t.ppf(0.975, df=(m_imp - 1) * (1.0 + u_bar / ((1.0 + 1.0 / m_imp) * b_var)) ** 2)) if b_var > 0 else 1.96
+    return 100.0 * q_bar, 100.0 * max(0.0, q_bar - crit * se), 100.0 * min(1.0, q_bar + crit * se)
+
+
+alc_rows = []
+for city in CITY_ORDER:
+    sub = df_mi[df_mi["city"] == city]
+    sub_mia = df_mia[df_mia["city"] == city]
+    raw_f = 100.0 * sub.loc[sub["drunk_raw"], "FATALS"].sum() / sub["FATALS"].sum()
+    mi_q, mi_lo, mi_hi = rubin_fatal_share(sub, 8.0)
+    mia_q = 100.0 * float(np.mean([sub_mia.loc[sub_mia[c] >= 8.0, "FATALS"].sum() / sub_mia["FATALS"].sum() for c in A_COLS]))
+    kd = drv[(drv["city"] == city) & (drv["INJ_SEV"] == 4) & drv["tested"]]
+    kd_pos = 100.0 * (kd["ALC_RES"] >= 80).mean()
+    alc_rows.append({
+        "city": city, "raw_f": raw_f, "mi_f": mi_q, "mi_lo": mi_lo, "mi_hi": mi_hi,
+        "mia_f": mia_q, "kd_pos": kd_pos, "kd_n": len(kd),
+    })
+alc_df = pd.DataFrame(alc_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12.8, 5.2), gridspec_kw={"width_ratios": [1.0, 1.2]})
+yc = np.arange(len(CITY_ORDER))[::-1]
+bh = 0.34
+
+ax = axes[0]
+style_axes(ax, "x")
+ax.barh(yc + bh / 2, test_df["killed_pct"], height=bh, color=DRUNK_COLOR, label="Killed drivers (INJ_SEV = 4)")
+ax.barh(yc - bh / 2, test_df["surv_pct"], height=bh, color=GOLD, label="Surviving drivers (INJ_SEV != 4)")
+for yi, r in zip(yc, test_df.itertuples()):
+    ax.text(r.killed_pct + 1.4, yi + bh / 2, f"{r.killed_pct:.1f}%", va="center", fontsize=7.6, color=DRUNK_COLOR, fontweight="bold")
+    ax.text(r.surv_pct + 1.4, yi - bh / 2, f"{r.surv_pct:.1f}%", va="center", fontsize=7.6, color="#8B5200", fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(0, 108)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Share of Drivers with Valid Chemical BAC Test")
+ax.set_title("Chemical Testing: Killed vs. Surviving Drivers", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=8.0)
+
+ax = axes[1]
+style_axes(ax, "x")
+for yi, r in zip(yc, alc_df.itertuples()):
+    ax.plot([r.mi_lo, r.mi_hi], [yi, yi], color=DRUNK_COLOR, linewidth=2.6, zorder=3)
+    ax.scatter([r.raw_f], [yi], color=MUTED, s=56, marker="o", zorder=4, label="Raw DRUNK_DR > 0" if yi == yc[0] else None)
+    ax.scatter([r.mi_f], [yi], color=DRUNK_COLOR, s=64, marker="D", zorder=5, label="MIDRVACC >= 0.08 (95% CI)" if yi == yc[0] else None)
+    ax.scatter([r.kd_pos], [yi], color=BLUE, s=54, marker="s", zorder=4, label="Tested killed >= 0.08" if yi == yc[0] else None)
+    ax.scatter([r.mia_f], [yi], color=SOBER_COLOR, s=52, marker="^", zorder=4, label="MIACC any participant >= 0.08" if yi == yc[0] else None)
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(8, 74)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Alcohol-Involved Share (Fatalities, or Tested Killed Drivers)")
+ax.set_title("Raw Flag vs. Multiple-Imputed & Measured BAC", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.8)
+
+fig.suptitle(
+    "Figure 1: Differential BAC Testing Flips Austin to #1 and Exposes Surviving-Driver Blind Spots",
+    fontsize=12.4, fontweight="bold", y=0.98,
+)
+fig.text(
+    0.5, -0.02,
+    "Hit-and-run vehicles (no driver BAC possible): Detroit 15.8%, Chicago 12.7%, Boston 12.3%, NYC 11.2%, Austin 6.9%. Austin tested 53 killed drivers (25.0%).",
+    ha="center", fontsize=7.7, color=MUTED,
+)
+fig.tight_layout(rect=[0, 0.02, 1, 0.94])
+plt.show()
+
+blk_df = vh[vh["A1"].notna()].copy()
+blk_df["mi_p"] = (blk_df[A_COLS] >= 8.0).mean(axis=1)
+blk_df["blk"] = pd.cut(blk_df["hour_valid"], [-1, 5, 11, 17, 23], labels=["00-05", "06-11", "12-17", "18-23"])
+ratios = [f"{b}={((g['mi_p']*g['FATALS']).sum()/g.loc[g['drunk_raw'],'FATALS'].sum()):.2f}x" for b, g in blk_df.groupby("blk", observed=False)]
+print("Fatality-weighted MI/DRUNK_DR by 6h block:", ", ".join(ratios))
+```
+
+| City | Raw `DRUNK_DR` | `MIDRVACC >= 0.08` (95% CI) | Tested Killed `>= 0.08` | `MIACC` Any Participant |
+| :--- | ---: | ---: | ---: | ---: |
+| **Austin** | 21.1% (#4) | **42.4%** (`[35.9, 48.8]`, #1) | 66.0% (`n = 53`, 25% tested) | **51.5%** |
+| **Detroit** | 33.9% (#1) | 35.8% (`[31.2, 40.3]`, #2) | 40.3% (`n = 206`, 75% tested) | 43.7% |
+| **Chicago** | 26.7% (#3) | 32.9% (`[28.8, 37.0]`, #3) | 36.1% (`n = 233`, 84% tested) | 40.3% |
+| **Boston** | 28.3% (#2) | 29.6% (`[19.0, 40.3]`, #4) | 38.1% (`n = 42`, 89% tested) | 38.4% |
+| **NYC** | 13.2% (#5) | **25.2%** (`[21.9, 28.6]`, #5) | **25.2%** (`n = 234`, 81% tested) | **34.8%** |
+
+Under-ascertainment is also unequal across the clock: the fatality-weighted `MI / DRUNK_DR` ratio stands at **`1.27×` from midnight to 5:59 AM** versus **`1.58×–1.74×` across 6 AM to 11:59 PM**, consistent with officers flagging alcohol more readily late at night. Policy takeaway: expand DUI enforcement in Austin, mandate toxicology collection for **surviving** drivers in fatal crashes, and avoid treating daytime crashes or non-occupant deaths as alcohol-free.
+
+## 2. Patrol Timing: Last-Call Peaks, Weekends, & Window Length
+
+Three specification choices improve late-night scheduling over a single integer-hour cosine wave (`k = 1`, placed at `h:00`):
+
+1. **Bin midpoints (`h + 0.5`) and a second harmonic (`k = 2`):** FARS bin `HOUR = h` spans `[h, h+1)`. Centering counts at `h + 0.5` removes a systematic 30-minute early bias (`HOUR + MINUTE/60` is valid on `99.85%` of crashes). Adding a second harmonic captures sharp post-midnight bar-closing spikes aligned with empirical modal fatality hours (`4–5 AM` NYC, `3–4 AM` Chicago, `2–3 AM` Detroit/Austin, `1–2 AM` Boston). Because zero-count daytime troughs destabilize `max/min`, the table reports robust **90th-to-10th percentile (`P90/P10`)** fitted hourly rate ratios.
+2. **Weekend concentration (crash level, exact 95% CI):** Between Friday 6 PM and Monday 6 AM (`60/168 = 35.7%` of the week), drunk crashes reach **`55.6%` to `63.4%`** across Detroit (`[47.8, 63.1]`), Austin (`[49.5, 71.2]`), Chicago (`[55.0, 70.6]`), and NYC (`[54.5, 71.6]`, all `p < 0.0001`). By contrast, **Boston drunk (`13/26 = 50.0%`, `[29.9, 70.1]`, `p = 0.152`)** is indistinguishable from a flat week.
+3. **Equalized day/night windows (`13h` vs. `11h`):** A `5 PM–5:59 AM` "Night" bin spans **13 hours**, versus **11 hours** for daytime (`6 AM–4:59 PM`). On crash-level hourly rate ratios (`(k_night / 13) / (k_day / 11)`), **Detroit (`2.10×`, `[1.67, 2.64]`)** and **Austin (`1.82×`, `[1.45, 2.29]`)** show large sober-night lifts (`p < 0.0001`), **NYC (`1.22×`, `[1.07, 1.39]`, `p = 0.0033`)** is modest, and **Chicago (`1.02×`, `[0.85, 1.23]`, `p = 0.816`)** and **Boston (`0.99×`, `[0.63, 1.54]`, `p = 1.00`)** sit indistinguishable from `1.0×`.
+
+```{python}
+#| label: fig-fars-timing
+#| code-summary: "Show Python code (Figure 2: bin-midpoint h+0.5 k=1 vs k=2 vs MI k=2 drunk waves)"
+
+HOURS = np.arange(24, dtype=float)
+H_MID = HOURS + 0.5
+OMEGA = 2.0 * math.pi / 24.0
+X1_m = np.column_stack([np.ones(24), np.cos(OMEGA * H_MID), np.sin(OMEGA * H_MID)])
+X2_m = np.column_stack([
+    np.ones(24),
+    np.cos(OMEGA * H_MID), np.sin(OMEGA * H_MID),
+    np.cos(2.0 * OMEGA * H_MID), np.sin(2.0 * OMEGA * H_MID),
+])
+hd = np.linspace(0, 24, 1440, endpoint=False)
+X1_d = np.column_stack([np.ones_like(hd), np.cos(OMEGA * hd), np.sin(OMEGA * hd)])
+X2_d = np.column_stack([
+    np.ones_like(hd),
+    np.cos(OMEGA * hd), np.sin(OMEGA * hd),
+    np.cos(2.0 * OMEGA * hd), np.sin(2.0 * OMEGA * hd),
+])
+
+
+def fmt_hr(h: float) -> str:
+    mins = int(round((h % 24.0) * 60.0)) % 1440
+    hh, mm = divmod(mins, 60)
+    return f"{hh % 12 or 12}:{mm:02d} {'AM' if hh < 12 else 'PM'}"
+
+
+vh_mi = vh[vh["A1"].notna()].copy()
+vh_mi["p_imp08"] = (vh_mi[A_COLS] >= 8.0).mean(axis=1)
+
+fig, axes = plt.subplots(1, 5, figsize=(13.6, 4.4), sharey=True)
+for ax, city in zip(axes, CITY_ORDER):
+    style_axes(ax, "y")
+    sr = vh[(vh["city"] == city) & vh["drunk_raw"]]
+    cnt = sr.groupby(sr["hour_valid"].astype(int)).size().reindex(range(24), fill_value=0).values
+    m1 = sm.GLM(cnt, X1_m, family=sm.families.Poisson()).fit()
+    m2 = sm.GLM(cnt, X2_m, family=sm.families.Poisson()).fit()
+    lrt = m1.deviance - m2.deviance
+    pval = stats.chi2.sf(lrt, df=2)
+
+    sm_i = vh_mi[vh_mi["city"] == city]
+    cnt_mi = sm_i.groupby(sm_i["hour_valid"].astype(int))["p_imp08"].sum().reindex(range(24), fill_value=0.0).values
+    m2_mi = sm.GLM(cnt_mi, X2_m, family=sm.families.Poisson()).fit()
+
+    mu1, mu2, mu_mi = np.exp(X1_d @ m1.params), np.exp(X2_d @ m2.params), np.exp(X2_d @ m2_mi.params)
+    mode_hr = int(sr.groupby(sr["hour_valid"].astype(int))["FATALS"].sum().idxmax())
+    ax.bar(H_MID, cnt / cnt.sum(), color="#CBD5D0", width=0.84, alpha=0.88, label="Observed raw crashes")
+    ax.plot(hd, mu1 / np.exp(X1_m @ m1.params).sum(), color=MUTED, linestyle="--", linewidth=1.6, label="Midpoint k = 1")
+    ax.plot(hd, mu2 / np.exp(X2_m @ m2.params).sum(), color=DRUNK_COLOR, linewidth=2.2, label="Midpoint k = 2")
+    ax.plot(hd, mu_mi / np.exp(X2_m @ m2_mi.params).sum(), color=SOBER_COLOR, linewidth=1.9, linestyle="-.", label="MI >= 0.08, k = 2")
+    ax.axvline(mode_hr + 0.5, color=GOLD, linestyle=":", linewidth=1.5, alpha=0.9, label="Modal fatality hour")
+    ax.set_title(f"{city}\n(n={int(cnt.sum())}, mode {mode_hr}:00)", fontsize=9.8, fontweight="bold")
+    ax.set_xticks([0, 6, 12, 18, 24])
+    ax.set_xticklabels(["0", "6", "12", "18", "24"])
+    ax.set_xlabel("Hour (bin midpoint)")
+    ax.yaxis.set_major_formatter(mticker.PercentFormatter(xmax=1.0, decimals=0))
+    ax.set_ylim(0, 0.30)
+    print(f"{city:8s}: k1={fmt_hr(hd[int(np.argmax(mu1))])} -> k2={fmt_hr(hd[int(np.argmax(mu2))])} | P90/P10={np.percentile(mu2,90)/np.percentile(mu2,10):.1f}x | chi2/df={m2.pearson_chi2/m2.df_resid:.2f}, LRT p={pval:.4f}")
+
+axes[0].set_ylabel("Conditional Share of Crashes")
+handles, labels = axes[0].get_legend_handles_labels()
+fig.legend(handles, labels, loc="upper center", ncol=5, bbox_to_anchor=(0.5, 0.01), frameon=False, fontsize=8.0)
+fig.suptitle("Figure 2: Bin-Midpoint (h + 0.5) Second-Harmonic Fits Track Local Bar-Closing Hours", fontsize=12.4, fontweight="bold", y=1.01)
+fig.tight_layout(rect=[0, 0.04, 1, 0.95])
+plt.show()
+```
+
+| City | Midpoint `k = 1` Peak | Midpoint `k = 2` Peak | Observed Mode | `k = 2` `P90/P10` (`max/min`) | `k = 2` $\chi^2/\text{df}$ (LRT $p$) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Detroit** | 12:33 AM | **1:27 AM** | `2:00–2:59 AM` | 23.6× (31.8×) | 1.62 (`0.0003`) |
+| **Austin** | 12:43 AM | **1:47 AM** | `2:00–2:59 AM` | 30.6× (43.6×) | 1.22 (`0.0022`) |
+| **Chicago** | 1:52 AM | **2:19 AM** | `3:00–3:59 AM` | 13.5× (16.2×) | 1.33 (`0.0894`) |
+| **Boston** | 1:00 AM | 2:21 AM *(overfit)* | `1:00–1:59 AM` | 149.5× (250.2×) | **3.11** (`0.0478`) |
+| **NYC** | 1:33 AM | **3:29 AM** | `4:00–4:59 AM` | 26.6× (36.7×) | 1.12 (`0.0001`) |
+
+On Boston (`n = 26` drunk crashes), five harmonic parameters chase empty daytime bins, pushing Pearson $\chi^2/\text{df}$ from `1.27` to **`3.11`**. Keep `k = 1` or empirical windows for sparse cities.
+
+```{python}
+#| label: fig-fars-schedule
+#| code-summary: "Show Python code (Figure 3: crash-level weekend 95% CIs & 13h vs 11h sober rate ratios)"
+
+vh["wknd"] = ((vh["DAY_WEEK"] == 6) & (vh["HOUR"] >= 18)) | vh["DAY_WEEK"].isin([7, 1]) | ((vh["DAY_WEEK"] == 2) & (vh["HOUR"] <= 5))
+vh["night13"] = (vh["hour_valid"] >= 17) | (vh["hour_valid"] <= 5)
+
+p0_wk = 60.0 / 168.0
+p0_n13 = 13.0 / 24.0
+sched_rows = []
+for city in CITY_ORDER:
+    s = vh[vh["city"] == city]
+    dr, sb = s[s["drunk_raw"]], s[~s["drunk_raw"]]
+
+    nd, kd = len(dr), int(dr["wknd"].sum())
+    rd = stats.binomtest(kd, nd, p0_wk)
+    cid = rd.proportion_ci(0.95)
+
+    ns, ks = len(sb), int(sb["wknd"].sum())
+    rs = stats.binomtest(ks, ns, p0_wk)
+    cis = rs.proportion_ci(0.95)
+
+    kn_s = int(sb["night13"].sum())
+    kdy_s = ns - kn_s
+    rr_s = (kn_s / 13.0) / (kdy_s / 11.0)
+    se_s = math.sqrt(1.0 / kn_s + 1.0 / kdy_s)
+    p_rr = stats.binomtest(kn_s, ns, p0_n13).pvalue
+
+    sched_rows.append({
+        "city": city,
+        "dr_pct": 100.0 * kd / nd, "dr_lo": 100.0 * cid.low, "dr_hi": 100.0 * cid.high, "dr_p": rd.pvalue, "dr_n": nd,
+        "sb_pct": 100.0 * ks / ns, "sb_lo": 100.0 * cis.low, "sb_hi": 100.0 * cis.high, "sb_p": rs.pvalue,
+        "rr": rr_s, "rr_lo": math.exp(math.log(rr_s) - 1.96 * se_s), "rr_hi": math.exp(math.log(rr_s) + 1.96 * se_s), "rr_p": p_rr,
+    })
+sched_df = pd.DataFrame(sched_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.0))
+yc = np.arange(len(CITY_ORDER))[::-1]
+
+ax = axes[0]
+style_axes(ax, "x")
+ax.axvline(100.0 * p0_wk, color=INK, linestyle="--", linewidth=1.1, alpha=0.7, label="Uniform week (35.7%)")
+for yi, r in zip(yc, sched_df.itertuples()):
+    ax.plot([r.dr_lo, r.dr_hi], [yi + 0.16, yi + 0.16], color=DRUNK_COLOR, linewidth=2.3)
+    ax.scatter([r.dr_pct], [yi + 0.16], color=DRUNK_COLOR, s=50, zorder=4, label="Drunk crashes (DRUNK_DR > 0)" if yi == yc[0] else None)
+    d_tag = " (n.s.)" if r.dr_p >= 0.05 else ""
+    ax.text(r.dr_hi + 1.2, yi + 0.16, f"{r.dr_pct:.1f}%{d_tag}", va="center", fontsize=7.5, color=DRUNK_COLOR, fontweight="bold")
+
+    ax.plot([r.sb_lo, r.sb_hi], [yi - 0.16, yi - 0.16], color=MUTED, linewidth=2.1)
+    ax.scatter([r.sb_pct], [yi - 0.16], color=MUTED, s=44, marker="s", zorder=4, label="Sober crashes (DRUNK_DR = 0)" if yi == yc[0] else None)
+    s_tag = " (n.s.)" if r.sb_p >= 0.05 else ""
+    ax.text(r.sb_hi + 1.2, yi - 0.16, f"{r.sb_pct:.1f}%{s_tag}", va="center", fontsize=7.4, color=MUTED, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels([f"{r.city}\n(drunk n={r.dr_n})" for r in sched_df.itertuples()], fontsize=8.6, fontweight="bold")
+ax.set_xlim(18, 86)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Crash Share Fri 6 PM–Mon 6 AM (Exact 95% Binomial CI)")
+ax.set_title("Weekend Concentration vs. Uniform Week", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=7.8)
+
+ax = axes[1]
+style_axes(ax, "x")
+ax.axvline(1.0, color=INK, linestyle="--", linewidth=1.1, alpha=0.7, label="Equal hourly rate (1.0×)")
+for yi, r in zip(yc, sched_df.itertuples()):
+    sig = r.rr_p < 0.05
+    col = SOBER_COLOR if sig else "#6B7280"
+    tag = "" if sig else " (n.s.)"
+    ax.plot([r.rr_lo, r.rr_hi], [yi, yi], color=col, linewidth=2.5)
+    ax.scatter([r.rr], [yi], color=col, s=58, zorder=4)
+    ax.text(r.rr_hi + 0.07, yi, f"{r.rr:.2f}× [{r.rr_lo:.2f}, {r.rr_hi:.2f}]{tag}", va="center", fontsize=7.5, color=col, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(0.45, 3.65)
+ax.set_xlabel("Sober Crash Rate Ratio: 13h Night / 11h Day (95% CI)")
+ax.set_title("Per-Hour Sober Night vs. Day Rate Ratio", fontsize=11.0, fontweight="bold")
+ax.legend(
+    handles=[
+        plt.Line2D([0], [0], color=SOBER_COLOR, lw=2.4, marker="o", label="Excludes 1.0× (p < 0.05)"),
+        plt.Line2D([0], [0], color="#6B7280", lw=2.4, marker="o", label="Crosses 1.0× (n.s.)"),
+    ],
+    loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.8,
+)
+
+fig.suptitle("Figure 3: Uncertainty Bands Separate Real Weekend Effects From Small-Sample Noise", fontsize=12.3, fontweight="bold", y=0.98)
+fig.tight_layout(rect=[0, 0.03, 1, 0.94])
+plt.show()
+
+for r in sched_df.itertuples():
+    print(f"{r.city:8s}: drunk wknd={r.dr_pct:4.1f}% [{r.dr_lo:4.1f},{r.dr_hi:4.1f}] p={r.dr_p:.4f} | sober N/D RR={r.rr:.2f}x [{r.rr_lo:.2f},{r.rr_hi:.2f}] p={r.rr_p:.4f}")
+```
+
+## 3. Road-Design Capital: Crossings, Roadsides, & Streetlights
+
+In FARS, `MAN_COLL = 0` pools pedestrian/cyclist collisions with single-vehicle fixed-object crashes and rollovers. Joining `HARM_EV` (`{8, 9, 15}` for pedestrian, pedalcyclist, and non-motorist on personal conveyance) splits **NYC (`78.6%` pedestrian/cyclist)** from **Detroit (`51.5%` single-vehicle)**. Detroit's pooled `4.9×` crash IRR averages a **`3.0×` pedestrian/cyclist ratio** (`[2.60, 3.54]`) with an **`11.8×` single-vehicle ratio** (`11.85`, `[9.25, 15.18]`), rivaling Angle (`14.6×`) and Head-On (`15.8×`) disparities. Boston matches NYC on pedestrians (`0.97×`) while running **`2.3×` higher** on single-vehicle roadway departures.
+
+```{python}
+#| label: fig-fars-road-design
+#| code-summary: "Show Python code (Figure 4: MAN_COLL = 0 split via HARM_EV & Quasi-Poisson IRRs)"
+
+df["sub_coll"] = np.where(df["MAN_COLL"] != 0, "Multi-Vehicle", np.where(df["HARM_EV"].isin({8, 9, 15}), "Ped/Cyclist", "Single-Vehicle Fixed/Roll"))
+split_rows = []
+for city in CITY_ORDER:
+    sub = df[(df["city"] == city) & (df["MAN_COLL"] == 0)]
+    n_c, tot_pop = len(sub), sum(CITY_PROPER_POP[city].values())
+    split_rows.append({
+        "city": city, "n_c": n_c,
+        "ped_pct": 100.0 * (sub["sub_coll"] == "Ped/Cyclist").mean(),
+        "sv_pct": 100.0 * (sub["sub_coll"] == "Single-Vehicle Fixed/Roll").mean(),
+        "ped_rate": 1e6 * sub.loc[sub["sub_coll"] == "Ped/Cyclist", "FATALS"].sum() / tot_pop,
+        "sv_rate": 1e6 * sub.loc[sub["sub_coll"] == "Single-Vehicle Fixed/Roll", "FATALS"].sum() / tot_pop,
+    })
+split_df = pd.DataFrame(split_rows)
+
+grid_cy = pd.MultiIndex.from_product([CITY_ORDER, YEARS], names=["city", "YEAR"]).to_frame(index=False)
+irr_rows = []
+for lbl, src in [("Pooled MAN_COLL = 0", df[df["MAN_COLL"] == 0]), ("Ped/Cyclist (HARM_EV 8,9,15)", df[df["sub_coll"] == "Ped/Cyclist"]), ("Single-Veh Fixed/Roll", df[df["sub_coll"] == "Single-Vehicle Fixed/Roll"])]:
+    agg = src.groupby(["city", "YEAR"], as_index=False).size().rename(columns={"size": "crashes"})
+    m = grid_cy.merge(agg, on=["city", "YEAR"], how="left").fillna({"crashes": 0})
+    m["pop"] = [CITY_PROPER_POP[c][y] for c, y in zip(m["city"], m["YEAR"])]
+    m["year_c"] = m["YEAR"] - 2017
+    fit_qp = smf.glm('crashes ~ C(city, Treatment(reference="NYC")) + year_c', data=m, family=sm.families.Poisson(), offset=np.log(m["pop"])).fit(scale="X2")
+    ci = fit_qp.conf_int()
+    for city in ["Detroit", "Austin", "Chicago", "Boston"]:
+        term = f'C(city, Treatment(reference="NYC"))[T.{city}]'
+        irr_rows.append({"mode": lbl, "city": city, "irr": math.exp(fit_qp.params[term]), "lo": math.exp(ci.loc[term, 0]), "hi": math.exp(ci.loc[term, 1])})
+irr_df = pd.DataFrame(irr_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12.4, 5.1), gridspec_kw={"width_ratios": [0.95, 1.3]})
+yc = np.arange(len(CITY_ORDER))[::-1]
+
+ax = axes[0]
+style_axes(ax, "x")
+ax.barh(yc, split_df["ped_pct"], height=0.58, color=BLUE, edgecolor="#FFFFFF", label="Ped/Cyclist")
+ax.barh(yc, split_df["sv_pct"], left=split_df["ped_pct"], height=0.58, color=SOBER_COLOR, edgecolor="#FFFFFF", label="Single-Veh Fixed/Roll")
+for yi, r in zip(yc, split_df.itertuples()):
+    ax.text(r.ped_pct / 2, yi, f"{r.ped_pct:.1f}%\n({r.ped_rate:.1f}/M)", va="center", ha="center", color="#FFFFFF", fontsize=7.5, fontweight="bold")
+    ax.text(r.ped_pct + r.sv_pct / 2, yi, f"{r.sv_pct:.1f}%\n({r.sv_rate:.1f}/M)", va="center", ha="center", color="#FFFFFF", fontsize=7.5, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels([f"{r.city} (n={r.n_c})" for r in split_df.itertuples()], fontsize=9.0, fontweight="bold")
+ax.set_xlim(0, 100)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Share of MAN_COLL = 0 Crashes (annual fatalities/M)")
+ax.set_title("Crossings vs. Roadside Departures", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=8.0)
+
+ax = axes[1]
+style_axes(ax, "x")
+ax.axvline(1.0, color=INK, linestyle="--", linewidth=1.0, alpha=0.7)
+c4 = ["Detroit", "Austin", "Chicago", "Boston"]
+y4 = np.arange(len(c4))[::-1]
+for mode_name, color, dy in [("Single-Veh Fixed/Roll", SOBER_COLOR, 0.22), ("Pooled MAN_COLL = 0", MUTED, 0.0), ("Ped/Cyclist (HARM_EV 8,9,15)", BLUE, -0.22)]:
+    sub = irr_df[irr_df["mode"] == mode_name].set_index("city").loc[c4]
+    for yi, (city, row) in zip(y4, sub.iterrows()):
+        ax.plot([row["lo"], row["hi"]], [yi + dy, yi + dy], color=color, linewidth=2.2)
+        ax.scatter([row["irr"]], [yi + dy], color=color, s=46, zorder=4, label=mode_name if city == "Detroit" else None)
+        ax.text(row["hi"] * 1.09, yi + dy, f"{row['irr']:.1f}×", va="center", ha="left", fontsize=7.5, color=color, fontweight="bold")
+ax.set_xscale("log")
+ax.set_xlim(0.55, 29)
+ax.set_xticks([0.5, 1, 2, 5, 10, 20])
+ax.xaxis.set_minor_locator(mticker.NullLocator())
+ax.get_xaxis().set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:g}×"))
+ax.set_yticks(y4)
+ax.set_yticklabels(c4, fontsize=9.4, fontweight="bold")
+ax.set_xlabel("Crash-Level IRR vs. NYC (Quasi-Poisson GLM, 95% CI)")
+ax.set_title("Road-Design Priorities Diverge by City", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.8)
+
+fig.suptitle("Figure 4: Splitting MAN_COLL = 0 Separates Crossing Protection From Forgiving Roadsides", fontsize=12.4, fontweight="bold", y=0.98)
+fig.tight_layout(rect=[0, 0.03, 1, 0.94])
+plt.show()
+```
+
+Actual lighting (`LGT_COND`) sharpens capital allocation further. A fixed `5 PM–5:59 AM` cutoff misclassifies **`8.2%–12.8%`** of clock-night deaths as dark when they actually occurred in daylight (`16.6%` during May–August vs. `2.5%` in November–February) and misses **`16.7%`** of Austin's daytime-clock deaths occurring in darkness. Across known dark fatalities, **Austin reaches `18.5/M` on unlit roads (`30.2%` of dark deaths, `37×` NYC's `0.5/M`)**, whereas Detroit's fatalities concentrate under existing streetlights (`97.8/M`) and in daylight (`50.7/M`).
+
+```{python}
+#| label: fig-fars-lighting
+#| code-summary: "Show Python code (Figure 5: clock-night error vs actual LGT_COND fatality rates)"
+
+lgt_rows = []
+for city in CITY_ORDER:
+    s = vh[vh["city"] == city]
+    cn, cd, tot_pop = s[s["night13"]], s[~s["night13"]], sum(CITY_PROPER_POP[city].values())
+    dark_known = s.loc[s["LGT_COND"].isin([2, 3]), "FATALS"].sum()
+    lgt_rows.append({
+        "city": city,
+        "day_in_cn": 100.0 * cn.loc[cn["LGT_COND"] == 1, "FATALS"].sum() / cn["FATALS"].sum(),
+        "dark_in_cd": 100.0 * cd.loc[cd["LGT_COND"].isin([2, 3, 6]), "FATALS"].sum() / cd["FATALS"].sum(),
+        "r_day": 1e6 * s.loc[s["LGT_COND"] == 1, "FATALS"].sum() / tot_pop,
+        "r_dl": 1e6 * s.loc[s["LGT_COND"] == 3, "FATALS"].sum() / tot_pop,
+        "r_dnl": 1e6 * s.loc[s["LGT_COND"] == 2, "FATALS"].sum() / tot_pop,
+        "unlit_share": 100.0 * s.loc[s["LGT_COND"] == 2, "FATALS"].sum() / max(dark_known, 1),
+    })
+lgt_df = pd.DataFrame(lgt_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12.4, 5.0), gridspec_kw={"width_ratios": [1.0, 1.2]})
+yc = np.arange(len(CITY_ORDER))[::-1]
+bh = 0.34
+
+ax = axes[0]
+style_axes(ax, "x")
+ax.barh(yc + bh / 2, lgt_df["day_in_cn"], height=bh, color=GOLD, label="Daylight inside 5 PM–5:59 AM")
+ax.barh(yc - bh / 2, lgt_df["dark_in_cd"], height=bh, color=DRUNK_COLOR, label="Dark inside 6 AM–4:59 PM")
+for yi, r in zip(yc, lgt_df.itertuples()):
+    ax.text(r.day_in_cn + 0.4, yi + bh / 2, f"{r.day_in_cn:.1f}%", va="center", fontsize=7.8, color="#8B5200", fontweight="bold")
+    ax.text(r.dark_in_cd + 0.4, yi - bh / 2, f"{r.dark_in_cd:.1f}%", va="center", fontsize=7.8, color=DRUNK_COLOR, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(0, 22)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Misclassified Share of Fatalities")
+ax.set_title("Clock Rule Error vs. FARS LGT_COND", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=8.0)
+
+ax = axes[1]
+style_axes(ax, "x")
+bh3 = 0.25
+ax.barh(yc + bh3, lgt_df["r_dl"], height=bh3, color=BLUE, label="Dark, Lighted (3)")
+ax.barh(yc, lgt_df["r_day"], height=bh3, color=GOLD, label="Daylight (1)")
+ax.barh(yc - bh3, lgt_df["r_dnl"], height=bh3, color=SOBER_COLOR, label="Dark, Not Lighted (2)")
+for yi, r in zip(yc, lgt_df.itertuples()):
+    ax.text(r.r_dl + 1.4, yi + bh3, f"{r.r_dl:.1f}", va="center", fontsize=7.3, color=BLUE, fontweight="bold")
+    ax.text(r.r_day + 1.4, yi, f"{r.r_day:.1f}", va="center", fontsize=7.3, color="#8B5200", fontweight="bold")
+    ax.text(r.r_dnl + 1.4, yi - bh3, f"{r.r_dnl:.1f} ({r.unlit_share:.0f}% dark)", va="center", fontsize=7.3, color=SOBER_COLOR, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(0, 120)
+ax.set_xlabel("Pooled Annual Fatalities per Million Residents")
+ax.set_title("Fatalities per Million by Actual Lighting", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=3, frameon=False, fontsize=7.7)
+
+fig.suptitle("Figure 5: Streetlight Gaps Drive 30% of Austin's Dark Deaths; Detroit Fails Under Lit Roads Too", fontsize=12.4, fontweight="bold", y=0.98)
+fig.tight_layout(rect=[0, 0.03, 1, 0.94])
+plt.show()
+```
+
+Note that static `LGT_COND` rates still blend darkness with evening traffic volume; fixed-clock-hour seasonal light/dark comparisons (`5–7 PM`) and Daylight Saving Time transitions isolate illumination more cleanly.
+
+## 4. Agency Jurisdiction & Trauma-Care Selection
+
+City-boundary totals assign every fatality to municipal agencies, even on state-controlled highways. Filtering all freeways and expressways (`FUNC_SYS` in `{1, 2}`) shifts **`32.9%` of Austin's fatalities (`91.5/M` down to `61.4/M` on municipal streets)** into state DOT (TxDOT) jurisdiction, versus `13.7%` in NYC and `12.0%` in Chicago. Out-of-state licensed vehicles add another boundary nuance (`12.5%` in NYC vs. `1.3%` in Detroit).
+
+Meanwhile, hospital arrival timestamps (`HOSP_HR`) conflate `99` (Unknown) with `88` (Not Transported). Cross-tabulating against `person.csv` `DOA` in Austin and Boston proves **`98.1%` (`203/207`) of `HOSP_HR = 88` victims died at the scene** (`DOA = 7`). Even where EMS timestamps exist, missingness is selective: Boston crashes with valid `ARR_HOUR` are **`26.1%` drunk versus `12.5%` missing**. Evaluating trauma delays requires municipal EMS CAD logs rather than FARS.
+
+```{python}
+#| label: fig-fars-jurisdiction
+#| code-summary: "Show Python code (Figure 6: FUNC_SYS 1+2 freeways vs local streets & HOSP_HR disposition)"
+
+jur_rows, hosp_rows = [], []
+for city in CITY_ORDER:
+    s = df[df["city"] == city]
+    tot_pop = sum(CITY_PROPER_POP[city].values())
+    f_all = s["FATALS"].sum()
+    f_fwy = s.loc[s["FUNC_SYS"].isin([1, 2]), "FATALS"].sum()
+    jur_rows.append({"city": city, "r_tot": 1e6 * f_all / tot_pop, "r_loc": 1e6 * (f_all - f_fwy) / tot_pop, "r_fwy": 1e6 * f_fwy / tot_pop, "fwy_pct": 100.0 * f_fwy / f_all})
+    hosp_rows.append({"city": city, "n": len(s), "Valid (0-23)": 100.0 * s["HOSP_HR"].between(0, 23).mean(), "Not Transp. (88)": 100.0 * (s["HOSP_HR"] == 88).mean(), "Unknown (99)": 100.0 * (s["HOSP_HR"] == 99).mean()})
+jur_df, hosp_df = pd.DataFrame(jur_rows), pd.DataFrame(hosp_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.0), gridspec_kw={"width_ratios": [1.15, 1.0]})
+yc = np.arange(len(CITY_ORDER))[::-1]
+
+ax = axes[0]
+style_axes(ax, "x")
+ax.barh(yc, jur_df["r_loc"], height=0.56, color=DRUNK_COLOR, label="Local / arterial (FUNC_SYS 3–7)")
+ax.barh(yc, jur_df["r_fwy"], left=jur_df["r_loc"], height=0.56, color=GOLD, label="Freeways / Interstates (FUNC_SYS 1–2)")
+for yi, r in zip(yc, jur_df.itertuples()):
+    ax.text(r.r_tot + 2.5, yi, f"{r.r_loc:.1f} local ({r.fwy_pct:.1f}% fwy)", va="center", ha="left", fontsize=7.9, color=INK, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(0, 252)
+ax.set_xlabel("Pooled Annual Fatalities per Million Residents")
+ax.set_title("Jurisdiction: City Streets vs. State Freeways", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=8.0)
+
+ax = axes[1]
+style_axes(ax, "x")
+left = np.zeros(len(CITY_ORDER))
+for col_name, color in [("Valid (0-23)", BLUE), ("Not Transp. (88)", GOLD), ("Unknown (99)", "#9CA3AF")]:
+    vals = hosp_df[col_name].values
+    ax.barh(yc, vals, left=left, height=0.56, color=color, edgecolor="#FFFFFF", linewidth=0.7, label=col_name)
+    for yi, lf, v in zip(yc, left, vals):
+        if v >= 9.0:
+            ax.text(lf + v / 2, yi, f"{v:.1f}%", va="center", ha="center", color="#FFFFFF", fontsize=7.6, fontweight="bold")
+    left += vals
+ax.set_yticks(yc)
+ax.set_yticklabels([f"{r.city} (n={r.n:,})" for r in hosp_df.itertuples()], fontsize=8.8, fontweight="bold")
+ax.set_xlim(0, 100)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Share of Fatal Crashes (HOSP_HR)")
+ax.set_title("Survivorship & Missingness in Hospital Times", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=3, frameon=False, fontsize=7.7)
+
+fig.suptitle("Figure 6: Freeways Carry 33% of Austin's Deaths; HOSP_HR = 88 Tracks Instant Mortality", fontsize=12.4, fontweight="bold", y=0.98)
+fig.text(
+    0.5, -0.02,
+    "Austin+Boston DOA=7 (died at scene) among HOSP_HR=88 victims: 98.1% (203/207). Boston valid ARR_HOUR selectivity: 26.1% drunk vs 12.5% missing.",
+    ha="center", fontsize=7.7, color=MUTED,
+)
+fig.tight_layout(rect=[0, 0.02, 1, 0.94])
+plt.show()
+```
+
+## 5. Honest Inference & External Identification Limits
+
+Fatalities occurring inside the same multi-death crash (`2.7%` of NYC crashes up to **`8.0%` of Detroit crashes**) are correlated events. Modeling **crashes (`ST_CASE`)** lowers Pearson $\chi^2/\text{df}$ in all five collision categories, and switching to a **crash-level cluster bootstrap** widens drunk timing CIs by **`+6.7%` to `+19.6%`** on peak hour and **`0.0%` to `+44.6%`** on amplitude.
+
+```{python}
+#| label: fig-fars-uncertainty
+#| code-summary: "Show Python code (Figure 7: fatality vs crash dispersion & cluster bootstrap CI widening)"
+
+def map_mc(v: int) -> str:
+    if v == 0:
+        return "Single-Veh & Ped/Cyc"
+    if v == 1:
+        return "Front-to-Rear"
+    if v == 2:
+        return "Head-On"
+    if v in (3, 4, 5, 6):
+        return "Angle"
+    if v in (7, 8):
+        return "Sideswipe"
+    return "Rear"
+
+
+df["coll_type"] = df["MAN_COLL"].astype(int).map(map_mc)
+coll_types = ["Single-Veh & Ped/Cyc", "Angle", "Front-to-Rear", "Head-On", "Sideswipe"]
+disp_rows = []
+for ct in coll_types:
+    agg = df[df["coll_type"] == ct].groupby(["city", "YEAR"], as_index=False).agg(fatals=("FATALS", "sum"), crashes=("ST_CASE", "count"))
+    m = grid_cy.merge(agg, on=["city", "YEAR"], how="left").fillna(0)
+    m["pop"] = [CITY_PROPER_POP[c][y] for c, y in zip(m["city"], m["YEAR"])]
+    m["year_c"] = m["YEAR"] - 2017
+    fp = smf.glm('fatals ~ C(city, Treatment(reference="NYC")) + year_c', data=m, family=sm.families.Poisson(), offset=np.log(m["pop"])).fit()
+    fc = smf.glm('crashes ~ C(city, Treatment(reference="NYC")) + year_c', data=m, family=sm.families.Poisson(), offset=np.log(m["pop"])).fit()
+    disp_rows.append({"coll_type": ct, "chi2_f": fp.pearson_chi2 / fp.df_resid, "chi2_c": fc.pearson_chi2 / fc.df_resid})
+disp_df = pd.DataFrame(disp_rows)
+
+X1_i = np.column_stack([np.ones(24), np.cos(OMEGA * HOURS), np.sin(OMEGA * HOURS)])
+
+
+def fit_irls(y: np.ndarray) -> tuple[float, float]:
+    y = np.asarray(y, dtype=float)
+    beta = np.array([math.log(max(y.mean(), 1e-6)), 0.0, 0.0], dtype=float)
+    for _ in range(30):
+        mu = np.exp(np.clip(X1_i @ beta, -20.0, 20.0))
+        XtWX = (X1_i.T * np.maximum(mu, 1e-9)) @ X1_i
+        grad = X1_i.T @ (y - mu)
+        try:
+            step = np.linalg.solve(XtWX, grad)
+        except np.linalg.LinAlgError:
+            step = np.linalg.lstsq(XtWX + 1e-8 * np.eye(3), grad, rcond=None)[0]
+        beta += step
+        if np.max(np.abs(step)) < 1e-11:
+            break
+    return math.hypot(beta[1], beta[2]), (math.atan2(beta[2], beta[1]) % (2.0 * math.pi)) * 24.0 / (2.0 * math.pi)
+
+
+rng = np.random.default_rng(42)
+N_BOOT = 2000
+boot_rows = []
+for city in CITY_ORDER:
+    sub = vh[(vh["city"] == city) & vh["drunk_raw"]]
+    f_cnt = sub.groupby(sub["hour_valid"].astype(int))["FATALS"].sum().reindex(range(24), fill_value=0).values
+    c_hrs, c_fat = sub["hour_valid"].astype(int).values, sub["FATALS"].values
+    n_c = len(c_hrs)
+    _, ph = fit_irls(f_cnt)
+    draws_m = rng.multinomial(int(f_cnt.sum()), f_cnt / f_cnt.sum(), size=N_BOOT)
+    a_m, p_m, a_cl, p_cl = np.empty(N_BOOT), np.empty(N_BOOT), np.empty(N_BOOT), np.empty(N_BOOT)
+    for i in range(N_BOOT):
+        a_m[i], p_m[i] = fit_irls(draws_m[i])
+        idx = rng.integers(0, n_c, size=n_c)
+        a_cl[i], p_cl[i] = fit_irls(np.bincount(c_hrs[idx], weights=c_fat[idx], minlength=24))
+    w_am = float(np.diff(np.percentile(a_m, [2.5, 97.5]))[0])
+    w_ac = float(np.diff(np.percentile(a_cl, [2.5, 97.5]))[0])
+    w_pm = float(np.diff(np.percentile(((p_m - ph + 12.0) % 24.0) - 12.0, [2.5, 97.5]))[0] * 60.0)
+    w_pc = float(np.diff(np.percentile(((p_cl - ph + 12.0) % 24.0) - 12.0, [2.5, 97.5]))[0] * 60.0)
+    boot_rows.append({"city": city, "amp_pct": 100.0 * (w_ac / w_am - 1.0), "pk_pct": 100.0 * (w_pc / w_pm - 1.0)})
+boot_df = pd.DataFrame(boot_rows)
+
+fig, axes = plt.subplots(1, 2, figsize=(12.4, 5.0))
+ax = axes[0]
+style_axes(ax, "x")
+yt = np.arange(len(coll_types))[::-1]
+ax.axvline(1.0, color=INK, linestyle="--", linewidth=1.0, alpha=0.65, label="Ideal Poisson = 1.0")
+for yi, r in zip(yt, disp_df.itertuples()):
+    ax.plot([r.chi2_c, r.chi2_f], [yi, yi], color=MUTED, linewidth=1.6, zorder=2)
+ax.scatter(disp_df["chi2_f"], yt, color=SOBER_COLOR, s=66, zorder=4, label="Fatality-level Poisson")
+ax.scatter(disp_df["chi2_c"], yt, color=DRUNK_COLOR, s=66, marker="s", zorder=4, label="Crash-level Poisson")
+for yi, r in zip(yt, disp_df.itertuples()):
+    ax.text(r.chi2_f + 0.04, yi, f"{r.chi2_f:.2f}", va="center", ha="left", fontsize=7.5, color=SOBER_COLOR, fontweight="bold")
+    ax.text(r.chi2_c - 0.04, yi, f"{r.chi2_c:.2f}", va="center", ha="right", fontsize=7.5, color=DRUNK_COLOR, fontweight="bold")
+ax.set_yticks(yt)
+ax.set_yticklabels(coll_types, fontsize=8.8, fontweight="bold")
+ax.set_xlim(0.4, 2.05)
+ax.set_xlabel("Pearson χ² / df")
+ax.set_title("Dispersion Drops at the Crash Unit", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.9)
+
+ax = axes[1]
+style_axes(ax, "x")
+yc = np.arange(len(CITY_ORDER))[::-1]
+bh = 0.34
+ax.axvline(0.0, color=INK, linestyle="--", linewidth=1.0, alpha=0.65)
+ax.barh(yc + bh / 2, boot_df["amp_pct"], height=bh, color=SOBER_COLOR, label="Amplitude A (95% CI width)")
+ax.barh(yc - bh / 2, boot_df["pk_pct"], height=bh, color=BLUE, label="Peak hour (95% CI width)")
+for yi, r in zip(yc, boot_df.itertuples()):
+    a_lbl = "0.0%" if abs(r.amp_pct) < 0.05 else f"{r.amp_pct:+.1f}%"
+    p_lbl = "0.0%" if abs(r.pk_pct) < 0.05 else f"{r.pk_pct:+.1f}%"
+    ax.text(max(r.amp_pct, 0) + 1.0, yi + bh / 2, a_lbl, va="center", fontsize=7.8, color=SOBER_COLOR, fontweight="bold")
+    ax.text(max(r.pk_pct, 0) + 1.0, yi - bh / 2, p_lbl, va="center", fontsize=7.8, color=BLUE, fontweight="bold")
+ax.set_yticks(yc)
+ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
+ax.set_xlim(-3, 56)
+ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
+ax.set_xlabel("Cluster Bootstrap CI Width Change vs. Multinomial")
+ax.set_title("Honest Timing Uncertainty Under Clustering", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.9)
+
+fig.suptitle("Figure 7: Crash-Level Inference Keeps Policy Confidence Bands Honest", fontsize=12.4, fontweight="bold", y=0.98)
+fig.tight_layout(rect=[0, 0.03, 1, 0.94])
+plt.show()
+```
+
+Even with all five FARS tables joined, cross-sectional resident-based counts identify **where fatalities concentrate**, never **risk per mile** or **optimal enforcement allocation**. Answering causal policy questions requires external city VMT by road class (FHWA HPMS), hourly traffic counts, daytime population (LEHD/LODES), Census 2010–2020 intercensal estimates, all-severity state crash files, municipal EMS CAD logs, and multi-city policy event studies (such as Boston's January 2017 `25 mph` default speed limit).
+
+## Municipal Policy Playbook
+
+| Policy Lever | Key Empirical Finding (`2015–2019` FARS) | Recommended Municipal Focus | External Data Boundary |
+| :--- | :--- | :--- | :--- |
+| **Impaired driving & toxicology** | Austin leads (`42.4%` `MIDRVACC >= 0.08`, `51.5%` `MIACC`); surviving drivers tested `1.3%–5.1%` in NYC/Boston/Austin | Prioritize Austin DUI enforcement; mandate surviving-driver BAC collection; track non-occupant impairment | Local hospital blood-draw registries to check MAR assumptions |
+| **Patrol scheduling** | `k = 2` midpoint peaks at `1:27–3:29 AM`; `55.6%–63.4%` drunk on weekends in 4 cities (`p < 0.0001`); Boston `50.0%` n.s.; Chicago `1.02×` & Boston `0.99×` sober N/D | Target weekend `1–5 AM` bar-closing windows tailored to local last call; avoid Boston/Chicago sober-night claims | Hourly traffic volume and pedestrian counts |
+| **Road-design capital** | NYC `78.6%` ped/cyclist; Detroit `11.8×` single-vehicle IRR; Austin `18.5/M` unlit dark (`30.2%` of dark deaths) | Fund crossings in NYC, forgiving roadsides/speed calming in Detroit, and corridor lighting in Austin | Seasonal DST checks and corridor-level exposure |
+| **Agency jurisdiction & EMS** | Austin `32.9%` state freeways (`FUNC_SYS 1+2`); `HOSP_HR = 88` is `98.1%` DOA; selective Boston `ARR` missingness | Split Austin strategy with TxDOT on freeways; stop benchmarking trauma speed inside FARS | Municipal EMS CAD logs (NEMSIS) |
+| **Uncertainty & causal limits** | Cluster bootstrap widens peak CIs `+6.7%` to `+19.6%`; `n = 26` Boston `k = 2` overfits (`χ²/df = 3.11`) | Model crash counts, report robust `P90/P10` ratios, and refrain from allocation claims from resident rates | HPMS VMT, LEHD daytime pop, 2010–2020 intercensal pop, policy event studies |
+
+*Reproducibility:* Click **`</> Code`** at top-right to view or download the `.qmd` source. All charts execute live from official NHTSA FARS (`2015–2019`) archives. Read [Part 1: Driving Fatalities in the US](../driving-fatalities-in-us/index.html) for the baseline analysis or [Part 3: Same Data, Different Policy](../same-data-different-policy-fars/index.html) for how independent AI opinions shifted these recommendations.

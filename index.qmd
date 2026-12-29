@@ -1,0 +1,62 @@
+---
+pagetitle: "badbayesian | Daniel Silva-Inclan"
+image: "assets/images/og-card.jpg"
+page-layout: full
+toc: false
+title-block-banner: false
+listing:
+  - id: recent-posts
+    contents: "blog/*/index.qmd"
+    sort: "date desc"
+    max-items: 6
+    template: templates/blog-cards.ejs
+    fields: [image, date, title, description, categories, reading-time]
+    date-format: "MMM YYYY"
+---
+
+```{=html}
+<section class="bb-hero">
+  <div>
+    <div class="bb-kicker">Data Science &middot; Optimization &middot; Homelab</div>
+    <h1>Daniel Silva-Inclan</h1>
+    <p class="bb-hero-lead">
+      Quantitative essays, reproducible Jupyter &amp; R notebooks, and interactive simulations exploring causal inference, optimization, geospatial data, and self-hosted systems.
+    </p>
+    <div class="bb-actions">
+      <a class="bb-btn-primary" href="blog/index.html">Browse Articles</a>
+      <a class="bb-btn-secondary" href="labs/index.html">Explore Labs &rarr;</a>
+      <a class="bb-btn-secondary" href="resume/index.html">Resume</a>
+    </div>
+  </div>
+  <div class="bb-featured-lab">
+    <span class="fl-label">Featured Explorer &middot; Zero-Server OJS</span>
+    <div class="fl-title">Markov Streets Live Simulator</div>
+    <p class="fl-desc">
+      Adjust intersection counts and watch the exact Markov chain probabilities converge against live Monte Carlo simulations in your browser.
+    </p>
+    <a class="fl-link" href="labs/markov-streets-explorer/index.html" data-umami-event="lab-launch" data-umami-event-lab="markov-streets-explorer">Launch interactive explorer &rarr;</a>
+  </div>
+</section>
+
+<div class="bb-section-head">
+  <h2>Recent Writing</h2>
+  <a href="blog/index.html">All articles &rarr;</a>
+</div>
+```
+
+::: {#recent-posts}
+:::
+
+```{=html}
+<div class="bb-section-head" style="margin-top: 2.25rem;">
+  <h2>Interactive Labs &amp; Open Source</h2>
+  <a href="labs/index.html">Visit Labs &rarr;</a>
+</div>
+<div class="bb-info-card" style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:1rem;">
+  <div>
+    <h4 style="margin-bottom:0.25rem;">Layered Interactivity: Browser WASM + Isolated Homelab Demos</h4>
+    <p style="color: var(--kilim-muted);">Lightweight explorers run right inside your browser via Observable JS &amp; marimo WASM. Heavier compute and AI demos run inside isolated Docker containers on <code>labs.badbayesian.com</code>.</p>
+  </div>
+  <a class="bb-btn-secondary" href="labs/index.html">Open Labs Showcase &rarr;</a>
+</div>
+```

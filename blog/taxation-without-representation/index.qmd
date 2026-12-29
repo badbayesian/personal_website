@@ -1,0 +1,189 @@
+---
+title: "Washington DC, the 51st state?"
+author: "Daniel Silva-Inclan"
+date: "2020-07-06"
+date-modified: "2026-12-28"
+description: "FiveThirtyEight's Riddler Classic, with DC's potential statehood and interactive Census tract maps in mind."
+categories: [R, The Riddler]
+image: cover.jpg
+code-fold: false
+execute:
+  eval: false
+---
+
+::: {.callout-note}
+## TL;DR
+Interactive 2018 Census tract maps contrast Washington, DC's geographic divides in income, poverty, and demographics with its statehood debate, followed by the Riddler Classic solution: after 50, the next integer $N$ that is twice a square with $N+1$ centered pentagonal is **$N = 16,200$** ($N+1 = 16,201$).
+:::
+
+```{=html}
+<style>
+#cf {
+  position: relative;
+  aspect-ratio: 650 / 481;
+  height: auto;
+  max-width: 650px;
+  width: 100%;
+  margin: 1.5rem auto;
+}
+#cf img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  transition: opacity 2s ease-in-out;
+}
+@keyframes cf3FadeInOut {
+  0% { opacity: 1; }
+  45% { opacity: 1; }
+  55% { opacity: 0; }
+  100% { opacity: 0; }
+}
+#cf img.top {
+  animation-name: cf3FadeInOut;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-duration: 4s;
+  animation-direction: alternate;
+}
+</style>
+```
+
+On paper, Washington, DC would rank first among US states in both GDP per capita and median household income. In Census tract data, **however**, prosperity stops at the Anacostia River and Rock Creek Park, while residents lack voting representation in Congress and federal veto power hangs over every local budget. As someone born and raised in DC (I still keep my 202 number), this week's Riddler Classic on DC statehood hits close to home. Skip down to [the puzzle](#answer) or inspect the city's spatial divides first.
+
+<details class="code-fold">
+<summary>Show R map code</summary>
+
+```r
+library(leaflet)
+library(tigris)
+options(tigris_use_cache = TRUE)
+
+DC_sf <- counties(state = "dc")
+dc_tract <- tracts(state = "dc")
+
+DC_sf %>%
+  leaflet() %>%
+  addTiles() %>%
+  setView(lng = -77.03637, lat = 38.89511, zoom = 11) %>%
+  addPolygons(fillOpacity = 0.1,
+              color = "black") %>%
+  widgetframe::frameWidget()
+```
+
+</details>
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_unnamed-chunk-3.html" height="420" loading="lazy" title="Washington DC boundary map"></iframe>
+</div>
+```
+
+As Wikipedia notes in their [Statehood movement in the District of Columbia](https://en.wikipedia.org/wiki/Statehood_movement_in_the_District_of_Columbia) article:
+
+> If the District of Columbia were to become a state – based on 2018 figures – it would rank 49th by population (ahead of Vermont and Wyoming), 51st by area, 1st by GDP per capita, 1st by median household income, and 34th by total GDP.
+
+DC serves as a microcosm of economic inequality in the US: headline averages hide wide dispersion in income and socioeconomic status across neighborhoods.
+
+## Median Income by Census tract (2018)
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_unnamed-chunk-4.html" height="420" loading="lazy" title="Median Income by Census tract (2018)"></iframe>
+</div>
+```
+
+As shown in the plot above, the median income has a clear spatial divide between the north-west and south-east parts of the city. This divide is more starkly shown with poverty rates throughout the city.
+
+## Poverty Rates by Census tract (2018)
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_unnamed-chunk-5.html" height="420" loading="lazy" title="Poverty Rates by Census tract (2018)"></iframe>
+</div>
+```
+
+How any American finds these levels of poverty acceptable anywhere, let alone in their nation's capital, is beyond me. The poorest tracts in the city have over 50% poverty rates. While there are a wide range of economic complications that make creating the city budget difficult, the most egregious in my opinion, is that DC is unable to set local taxes nor a budget without the approval of Congress. DC has a nonvoting congressional representative and no Senator. No other state has this sort of relationship with the federal government. Even when a super majority of Washingtonians approve a budget, Congress can and has struck down the budget, repeatedly.
+
+The legal precedent for the relationship becomes less and less tenable with several protest movements of widespread popularity in the city.
+
+![The irony of DC using the original slogan for US independence seems to have gotten lost...](license_plate.png){fig-align="center"}
+
+As with many issues of wealth in the US, it is unsurprising that the income segregation in DC is also intertwined with race. As can be seen below, African-Americans disproportionately reside in the South and Southeast.
+
+## African American Percentages by Census tract (2018)
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_unnamed-chunk-6.html" height="420" loading="lazy" title="African American Percentages by Census tract (2018)"></iframe>
+</div>
+```
+
+African Americans have a long history in DC with struggles that continue today. Historian Dr. Marya Annette McQuirter's work (including the *African American Heritage Trail Guide, Washington, DC*) is documented at [maryamcquirter.com](https://maryamcquirter.com).
+
+![Black lives matter](blm.png){fig-align="center"}
+
+While we await the final outcome of DC's proposed statehood (the Republican controlled Senate will most likely reject it...), let's flip to this week's Riddler Classic.
+
+## Riddler Classic {#answer}
+
+> The 50 stars on the American flag are arranged in such a way that they form two rectangles. The larger rectangle is 5 stars wide, 6 stars long; the smaller rectangle is embedded inside the larger and is 4 stars wide, 5 stars long. This square-like pattern of stars is possible because the number of states (50) is twice a square number (25).
+>
+> It just so happens that when N equals 50, N is twice a square and N+1 is a centered pentagonal number. After 50, what is the next integer N with these properties?
+
+```{=html}
+<div id="cf">
+  <img class="bottom" src="flag.svg" alt="50-star US flag" />
+  <img class="top" src="state_51.png" alt="Proposed 51-star circular US flag" />
+</div>
+```
+
+A circular design would look striking on the flag, though picking a center star would invite debate among the states; the current grid gives every star equal visual weight. Returning to the puzzle:
+
+Because centered pentagonal numbers have a closed form, we can generate the first 100,000 candidates directly in R.
+
+```r
+pen_generator <- function(x) {
+  (5 * x^2 + 5 * x + 2) / 2
+}
+
+range <- 0:100000
+
+pen_numbers <- pen_generator(range)
+head(pen_numbers, n = 10)
+```
+
+```text
+##  [1]   1   6  16  31  51  76 106 141 181 226
+```
+
+Here are the first 10 centered pentagonal numbers. With this information we can look at which of the centered pentagonal numbers ($N+1$) are one more than twice a square number ($N = 2S$, where $S$ is a perfect square). I am using integer truncation (i.e. round to lowest integer) to verify if $S$ is actually a square number.
+
+```r
+g <- function(x) {
+  y <- 2 * (as.integer(sqrt((x - 1) / 2))**2) + 1
+  results <- ifelse(x == y, x, NA)
+  return(results)
+}
+
+stars <- g(pen_numbers)
+stars[!is.na(stars)]
+```
+
+```text
+## [1]          1         51      16201    5216451 1679680801
+```
+
+Out of 100,000 centered pentagonal candidates, only 5 match, with exponentially growing gaps. Four lines reduce the puzzle to **Pell's equation**:
+
+1. Set $\frac{5k^2 + 5k + 2}{2} = 2m^2 + 1 \implies 5(k^2 + k) = 4m^2$.
+2. Because $5 \mid 4m^2$, write $m = 5t$, giving $k^2 + k = 20t^2$.
+3. Multiply by 4 and complete the square with $x = 2k + 1$:
+   $$x^2 - 80t^2 = 1.$$
+4. Starting from the fundamental solution $(x_1, t_1) = (9, 1)$ (which gives $N = 50$, $N + 1 = 51$), every subsequent solution obeys the exact recurrence $(x_{n+1}, t_{n+1}) = (9x_n + 80t_n,\; x_n + 9t_n)$.
+
+Because $x_n$ and $t_n$ grow asymptotically by $9 + \sqrt{80} \approx 17.94$ per step, $N_n = 50 t_n^2$ grows by $(9 + \sqrt{80})^2 = 161 + 18\sqrt{80} \approx 322\times$ at every jump, reproducing all five hits above (`1, 51, 16201, 5216451, 1679680801`) and immediately predicting the next pair after 1.68 billion: $N_5 = 540{,}852{,}001{,}250$ ($N_5 + 1 = 540{,}852{,}001{,}251$). For the original Riddler answer, $N + 1 = 16{,}201 \implies N = 16{,}200$.
+
+If you want to see how the plots were created, check out the [GitHub folder for this post](https://github.com/badbayesian/personal_website/tree/master/blog/taxation-without-representation) or view [flags.R](flags.R).

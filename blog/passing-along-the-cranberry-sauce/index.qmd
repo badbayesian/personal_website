@@ -1,0 +1,307 @@
+---
+title: "Passing Along the Cranberry Sauce (Pure Python vs Numpy vs Numba)"
+subtitle: "Speeding up your program can be difficult and sometimes a worthwhile endeavor"
+author: "Daniel Silva-Inclan"
+date: "2020-11-23"
+date-modified: "2026-12-28"
+description: "Speeding up your program by over 40x with little cost."
+categories: [python, The Riddler]
+image: cover.jpg
+code-fold: false
+execute:
+  eval: false
+---
+
+::: {.callout-tip}
+## Try the Interactive Companion
+Simulate circular cranberry-sauce walks live in your browser and watch every guest's probability converge to $\frac{1}{N - 1}$ in the [Cranberry Sauce Table Simulator](../../labs/cranberry-sauce-simulator/index.html).
+:::
+
+::: {.callout-note}
+## TL;DR
+Every other guest ($1 \dots 19$) has the exact same $\frac{1}{19} \approx 5.26\%$ chance of receiving the cranberry sauce last. Profiling 50,000 pure Python trials shows `random.randint()` dominates runtime, and JIT-compiling with **Numba** yields a **>40× speedup** (`12.99s` → `0.32s`).
+:::
+
+When a probability puzzle resists quick intuition, Monte Carlo simulation in NumPy is the default fallback. In a scalar random-walk loop for [FiveThirtyEight's Riddler](https://fivethirtyeight.com/features/can-you-pass-the-cranberry-sauce/), **however**, replacing Python lists with NumPy runs **4.5× slower** than pure Python (`60.4s` vs. `13.0s`), and an 8-thread Go version runs **16× slower** than 1 thread (`136.1s` vs. `8.3s`). Reaching three-decimal accuracy across all 19 guests requires 50,000 trials, so unprofiled optimization wastes both CPU time and developer effort. Profiling with `cProfile` isolates `random.randint()` at over 70% of runtime, **Numba** cuts execution to **`0.32s` (>40× faster)**, and a three-line Gambler's Ruin argument proves the exact $\frac{1}{19}$ answer.
+
+| Code | Time (s) | Speedup |
+| :--- | ---: | ---: |
+| Pure Python | 12.994 | 1x |
+| Pure Python + Preallocated | 14.516 | 0.9x |
+| NumPy | 60.416 | 0.22x |
+| NumPy + Preallocated | 5.995 | 2.17x |
+| Numba | 1.976 | 6.58x |
+| Numba once compiled | 0.319 | 40.73x |
+| Numba + Parallelized | 0.315 | 41.25x |
+
+## Riddler
+
+> From Patrick Lopatto comes a riddle we can all be thankful for:
+>
+> To celebrate Thanksgiving, you and 19 of your family members are seated at a circular table (socially distanced, of course). Everyone at the table would like a helping of cranberry sauce, which happens to be in front of you at the moment.
+>
+> Instead of passing the sauce around in a circle, you pass it randomly to the person seated directly to your left or to your right. They then do the same, passing it randomly either to the person to their left or right. This continues until everyone has, at some point, received the cranberry sauce.
+>
+> Of the 20 people in the circle, who has the greatest chance of being the last to receive the cranberry sauce?
+
+### Pure Python
+
+We can start by simulating one round of the cranberry passing using pure Python. Hence, we create a list to represent each person at the table. The zeroth (or first) person has the cranberry sauce, who then passes it to their left or right with `direction = random.randint(0, 1) * 2 - 1` until it has reached all individuals, `visited_count == size`. Since the table is circular, we can use modular arithmetic (`last_pos = (pos + direction) % size`) so that the person at `visited[0]` can pass it to the person at `visited[size - 1]` in one step and vice versa.
+
+```python
+def pure_python_simulation(size: int) -> int:
+    """Simulate one round of cranberry sauce passing."""
+    visited = [False] * size
+    visited_count = 1
+    visited[0] = True
+    pos, last_pos = 0, 0
+    while visited_count != size:
+        direction = random.randint(0, 1) * 2 - 1
+        last_pos = (pos + direction) % size
+        pos = last_pos
+        if not visited[last_pos]:
+            visited_count += 1
+            visited[last_pos] = True
+    return last_pos
+```
+
+We need many trials to estimate these probabilities reliably. While the closed-form answer is $\frac{1}{19} \approx 0.05263$, the engineering question is how quickly simulation converges and how to make it fast.
+
+::: {.callout-note collapse="false"}
+## Why $\frac{1}{N-1}$? The 3-Line Symmetry Proof
+For any other guest $k \in \{1, \dots, N-1\}$ to receive the sauce last, the random walk must visit both of $k$'s immediate neighbors ($k-1$ and $k+1$) before touching $k$. Stop the walk the instant it hits *either* neighbor: the unvisited seats form an open arc of length $N - 1$ with $k$ at one end, the other neighbor at the opposite end, and the sauce 1 step away from that opposite end. That reduces the remainder to **symmetric Gambler's Ruin**, where reaching the far end (and leaving $k$ for last) has probability $\frac{1}{N - 1}$, independent of $k$.
+:::
+
+At 1,000 trials of pure Python, the estimate misses the first significant figure (hundredths place) about half the time.
+
+```python
+import sim_pure
+sim_pure.main(20, 1000)
+```
+
+```text
+## [0.0, 0.049, 0.057, 0.051, 0.05, 0.04, 0.054, 0.067, 0.056, 0.059, 0.048, 0.057, 0.054, 0.043, 0.055, 0.05, 0.056, 0.053, 0.055, 0.046]
+```
+
+On problems without that symmetry, simulation has to guarantee precision numerically. Using the binomial standard error $\text{SE} = \sqrt{p(1 - p) / M}$ with $p = 1/19$, reaching $\text{SE} \approx 0.0010$ requires $M = 50{,}000$ trials, keeping **all 19 seat estimates simultaneously** within $\pm 0.003$ at roughly 95% confidence via Bonferroni/union bound ($z_{1 - 0.05/(2 \cdot 19)} \approx 3.01$). Pure Python needs about 13 seconds for 50,000 trials. Profiling with `cProfile` shows where that time goes.
+
+```text
+cProfile.run("sim_pure.main(20, 50000)")
+         57010889 function calls in 13.012 seconds
+
+   Ordered by: standard name
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1    0.000    0.000   13.012   13.012 <string>:1(<module>)
+  9492906    3.599    0.000    9.336    0.000 random.py:174(randrange)
+  9492906    1.588    0.000   10.924    0.000 random.py:218(randint)
+  9492906    3.851    0.000    5.738    0.000 random.py:224(_randbelow)
+        1    0.010    0.010   13.012   13.012 sim_pure.py:23(main)
+        1    0.000    0.000    0.000    0.000 sim_pure.py:29(<listcomp>)
+    50000    2.078    0.000   13.002    0.000 sim_pure.py:7(simulation)
+        1    0.000    0.000   13.012   13.012 {built-in method builtins.exec}
+  9492906    0.382    0.000    0.382    0.000 {method 'bit_length' of 'int' objects}
+        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}
+ 18989260    1.504    0.000    1.504    0.000 {method 'getrandbits' of '_random.Random' objects}
+```
+
+It seems that over 70% of our processing time is taken by calls to random e.g. to which direction do we pass the cranberry sauce. The result is not too surprising as much of computer architecture is currently optimized towards deterministic and vectorized processes through a number of different design decisions. We can try to code for that type of architecture by trying to be smarter about the cache by preallocating the random calls.
+
+### Pure Python + preallocating
+
+Preallocating the random calls is easier than it sounds. For our case, we draw `prealloc_size` number of random draws and only redraw them when we run out. What the optimal size of that cache is going to depend on a large number of variables (CPU, operating system, other workloads, etc.). I tested a couple of different scenarios and found that `prealloc_size=10` was optimal which implies that we probably won't get much lift from doing this.
+
+```python
+i = 0
+direction = [random.randint(0, 1) * 2 - 1 for _ in range(prealloc_size)]
+while visited_count != size:
+    try:
+        last_pos = (pos + direction[i]) % size
+    except IndexError:
+        i = 0
+        direction = [random.randint(0, 1) * 2 - 1 for _ in range(prealloc_size)]
+        last_pos = (pos + direction[i]) % size
+    i += 1
+```
+
+Unfortunately, this actually slowed us down a bit. Let's look at NumPy.
+
+```text
+cProfile.run("sim_pure_vec.main(20, 50000, 10)")
+         59152505 function calls in 14.574 seconds
+```
+
+### NumPy
+
+NumPy is my go-to package if I want to do fast array/matrix manipulation in python. The syntax is almost identical to pure python and changing the pure python implementation to NumPy is quick. For the most part, we only need to change lists (`[]`) into NumPy arrays (`np.array()`), and be a bit more diligent with the typing.
+
+```python
+def simulation(size: int) -> int:
+    """Simulate one round of cranberry sauce passing."""
+    visited = np.zeros(size, dtype=bool)
+    visited_count = 1
+    visited[0] = True
+    pos, last_pos = 0, 0
+    while visited_count != size:
+        direction = np.random.randint(2, dtype=int) * 2 - 1
+        last_pos = (pos + direction) % size
+        pos = last_pos
+        if not visited[last_pos]:
+            visited_count += 1
+            visited[last_pos] = True
+    return last_pos
+```
+
+Benchmarking 50,000 simulations with `cProfile` leads to a **60 second benchmark** which is over 4.5x slower. That's not good... The random drawing is slowing down the process, however, there is much more overhead from using NumPy which is also slowing the whole process down. Let's quickly try to preallocate and see if that speeds up results.
+
+```text
+cProfile.run("sim_numpy.main(20, 50000)")
+         113942506 function calls in 60.995 seconds
+
+   Ordered by: standard name
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+...
+  9486875   30.586    0.000   57.066    0.000 {method 'randint' of 'numpy.random.mtrand.RandomState' objects}
+```
+
+### NumPy + preallocating
+
+Benchmarking 50,000 simulations with `cProfile` leads to a **6 second benchmark** which is less than 1/2 the time with just pure python! NumPy + preallocating leads to some startling results if you don't consider what NumPy is optimized for. The problem at hand is mostly weighted down by the random process, not by holding in memory or manipulating large arrays. As such, the only large array in our simulation is the preallocated results of the `randint`.
+
+```python
+direction = np.random.randint(2, size=1000, dtype=int) * 2 - 1
+while visited_count != size:
+    try:
+        last_pos = (pos + direction[i]) % size
+    except IndexError:
+        i = 0
+        direction = np.random.randint(2, size=1000, dtype=int) * 2 - 1
+        last_pos = (pos + direction[i]) % size
+    i += 1
+    pos = last_pos
+```
+
+```text
+cProfile.run("sim_numpy_vec.main(20, 50000, 1000)")
+         1150006 function calls in 5.922 seconds
+
+   Ordered by: standard name
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+    50000    0.019    0.000    0.269    0.000 <__array_function__ internals>:2(prod)
+        1    0.000    0.000    5.922    5.922 <string>:1(<module>)
+    50000    0.023    0.000    0.096    0.000 _dtype.py:319(_name_includes_bit_suffix)
+    50000    0.055    0.000    0.178    0.000 _dtype.py:333(_name_get)
+    50000    0.008    0.000    0.008    0.000 _dtype.py:36(_kind_name)
+    50000    0.004    0.000    0.004    0.000 fromnumeric.py:2838(_prod_dispatcher)
+    50000    0.028    0.000    0.231    0.000 fromnumeric.py:2843(prod)
+    50000    0.056    0.000    0.203    0.000 fromnumeric.py:73(_wrapreduction)
+    50000    0.016    0.000    0.016    0.000 fromnumeric.py:74(<dictcomp>)
+   100000    0.029    0.000    0.041    0.000 numerictypes.py:293(issubclass_)
+    50000    0.029    0.000    0.073    0.000 numerictypes.py:365(issubdtype)
+        1    0.045    0.045    5.922    5.922 sim_numpy_vec.py:30(main)
+        1    0.000    0.000    0.000    0.000 sim_numpy_vec.py:36(<listcomp>)
+    50000    5.041    0.000    5.877    0.000 sim_numpy_vec.py:7(simulation)
+        1    0.000    0.000    5.922    5.922 {built-in method builtins.exec}
+    50000    0.015    0.000    0.015    0.000 {built-in method builtins.getattr}
+   200000    0.019    0.000    0.019    0.000 {built-in method builtins.issubclass}
+    50000    0.015    0.000    0.245    0.000 {built-in method numpy.core._multiarray_umath.implement_array_function}
+    50001    0.039    0.000    0.039    0.000 {built-in method numpy.zeros}
+        1    0.000    0.000    0.000    0.000 {method 'disable' of '_lsprof.Profiler' objects}
+    50000    0.014    0.000    0.014    0.000 {method 'format' of 'str' objects}
+    50000    0.004    0.000    0.004    0.000 {method 'items' of 'dict' objects}
+    50000    0.351    0.000    0.797    0.000 {method 'randint' of 'numpy.random.mtrand.RandomState' objects}
+    50000    0.112    0.000    0.112    0.000 {method 'reduce' of 'numpy.ufunc' objects}
+```
+
+So NumPy can be potentially faster 2x but we'll need to figure out the optimal preallocated size which is not great and is too dependent on hardware and specifics of the machine. Even worse, a poor preallocation will result in speeds much worse than using just NumPy.
+
+### Numba
+
+Numba is a great Python package that translates sections of Python code to machine code to speed up the program. Numba can also set up simple concurrent pipelines.
+
+For single-core compilation, we use `@njit`, which compiles the Python function to machine code via LLVM; for the multicore version below, we add `parallel=True` alongside `numba.prange`. Numba may require stronger typing than pure Python, although for our code, Numba uses a similar level of typing as NumPy.
+
+#### Single core Numba
+
+With good modular coding practices, a programmer can indicate which part of the code ought to be translated to a lower-level language. For our case, the new simulation function is almost identical to before.
+
+```python
+@njit
+def simulation(size: int) -> int:
+    """Simulate one round of cranberry sauce passing."""
+    visited = np.zeros(size, dtype=bool_)
+    visited_count = 1
+    visited[0] = True
+    pos, last_pos = 0, 0
+    while not visited_count == size:
+        direction = np.random.randint(2) * 2 - 1
+        last_pos = (pos + direction) % size
+        pos = last_pos
+        if not visited[last_pos]:
+            visited_count += 1
+            visited[last_pos] = True
+    return last_pos
+```
+
+The compiling run is already the fastest run yet at **2 seconds, a 6.5x speedup**! Once the program is run once, subsequent calls are even faster. In this case, the after-compiling run is **0.3 seconds, an over 40x speedup**. You can also note that there are much fewer function calls once the program is compiled.
+
+```text
+cProfile.run("sim_numba.main(20, 50000, 1)")
+         3025357 function calls (2825134 primitive calls) in 1.976 seconds
+
+cProfile.run("sim_numba.main(20, 50000, 1)")
+         4 function calls in 0.315 seconds
+```
+
+#### Multicore Numba
+
+We can also distribute independent trials across CPU cores with `numba.prange`, weighing thread-launch overhead against the compute per worker.
+
+```python
+for i in numba.prange(threads):
+    for _ in range(rounds):
+        count2d[i, simulation(size)] += 1
+count = np.sum(count2d, axis=0)
+```
+
+Single-core and parallelized Numba ran at virtually the same speed (`0.32s`), because the total workload is small enough that thread coordination offsets the extra cores.
+
+```text
+cProfile.run("sim_numba.main(20, 5000, 10)")
+         4 function calls in 0.344 seconds
+
+cProfile.run("sim_numba.main(20, 500, 100)")
+         4 function calls in 0.345 seconds
+
+cProfile.run("sim_numba.main(20, 50, 1000)")
+         4 function calls in 0.332 seconds
+```
+
+## Conclusion
+
+Numba is a great tool if you have nicely modular Python code that needs to run faster. While NumPy was not too useful in this simulation, I still use NumPy extensively for programming in Python that needs linear algebra. Pure Python is still reasonably fast and its `random` package is still competitive in some situations with NumPy's own version. As always, choose the tool which best fits the job at hand.
+
+::: {.callout-note}
+## Two Engineering Takeaways from the Companion Scripts
+- **Why preallocating in Python/NumPy underperformed:** Checking `try/except IndexError` inside the inner loop adds exception overhead on every step, and scalar-looping over one walk at a time wastes NumPy's vector engine. A genuinely vectorized NumPy version steps all $M$ walks forward simultaneously in lockstep (`pos = (pos + steps) % size` on a length-$M$ array, masking finished walks).
+- **Why [sim.go](sim.go) regressed under concurrency:** In the companion benchmark log ([report.txt](report.txt)), Go ran 1,000,000 walks in **`8.28s` on 1 thread**, yet slowed to **`136.08s` on 8 threads** (a 16× slowdown caused by lock contention on Go 1.x's global mutex-guarded `math/rand.Intn`). Giving each goroutine its own local `*rand.Rand` (or using Go 1.22's `math/rand/v2`) eliminates that contention.
+:::
+
+| Code | Time (s) | Speedup |
+| :--- | ---: | ---: |
+| Pure Python | 12.994 | 1x |
+| Pure Python + Preallocated | 14.516 | 0.9x |
+| NumPy | 60.416 | 0.22x |
+| NumPy + Preallocated | 5.995 | 2.17x |
+| Numba | 1.976 | 6.58x |
+| Numba once compiled | 0.319 | 40.73x |
+| Numba + Parallelized | 0.315 | 41.25x |
+
+*Scripts:* [sim_pure.py](sim_pure.py) &middot; [sim_pure_vec.py](sim_pure_vec.py) &middot; [sim_numpy.py](sim_numpy.py) &middot; [sim_numpy_vec.py](sim_numpy_vec.py) &middot; [sim_numba.py](sim_numba.py) &middot; [sim_numba_vec.py](sim_numba_vec.py) &middot; [sim.go](sim.go) &middot; [sim.bash](sim.bash) &middot; [report.txt](report.txt)
+
+::: {.callout-tip}
+**Edit:** Thank you to The Riddler Classic for choosing my submission as the winner!
+[Congratulations to Daniel Silva-Inclan of Chicago, Illinois, winner of the most recent Riddler Classic.](https://fivethirtyeight.com/features/can-you-cut-the-cookies)
+:::

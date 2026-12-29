@@ -1,0 +1,200 @@
+---
+title: "How out-of-the-box sampling can fail and how to fix it"
+author: "Daniel Silva-Inclan"
+date: "2020-06-23"
+date-modified: "2026-12-28"
+description: "The issue with out-of-the-box sampling methods and how a bit of theory can protect from biased sampling."
+categories: [sampling, theory, R]
+image: cover.jpg
+bibliography: ref.bib
+execute:
+  eval: false
+---
+
+::: {.callout-note}
+## TL;DR
+Sampling uniformly on spherical angles $(\theta, \phi)$ clusters points tightly near the north and south poles because surface area shrinks as $dA = \sin(\phi)\,d\phi\,d\theta$. Inverse transform sampling on the polar angle ($X = \arccos(1 - 2U)$ for $U \sim \text{Unif}(0, 1)$) restores uniform density across the entire sphere.
+:::
+
+Most data scientists treat uniform random draws as safe defaults. On curved manifolds such as a sphere, **however**, drawing spherical angles $(\theta, \phi)$ uniformly biases points toward the poles, distorting spatial estimates and wasting expensive observations. Calculating the Jacobian and applying inverse transform sampling removes that bias in one line (and Muller's Gaussian normalization extends the fix to any dimension $d$).
+
+## Experiment
+
+Suppose you're an amateur climatologist who wants to determine if there is any new damage to the ozone layer. You can't check every atmospheric point (satellite usage is expensive!) so you sample 1000 points on the Earth's stratosphere. How should you pick those points?
+
+![ESA/CCI Ozone and Aerosol teams/Planetary – [CC BY-SA IGO 3.0](https://creativecommons.org/licenses/by-sa/3.0/igo/)](figures/ozone.png){fig-align="center"}
+
+To pick each point, we can use 3D spherical coordinates to ensure that each of the sampled points are on the surface of the sphere.
+
+![Image by Dmcq, distributed under a [CC-BY 2.0 license](https://creativecommons.org/licenses/by/2.0/)](figures/3D_Spherical.png){fig-align="center" width="60%" .legacy-light-plot}
+
+$$x = r \sin(\phi)\cos(\theta)$$
+$$y = r \sin(\phi)\sin(\theta)$$
+$$z = r \cos(\phi)$$
+
+$x, y, z$ are all on the surface of the sphere for a constant $r$. I will normalize $r$ to 1 for the rest of this post.
+
+### Naive sampling
+
+Intuitively, sampling $\theta$ and $\phi$ uniformly should cover the sphere evenly. Instead, points cluster at the north and south poles $(z = \pm 1)$, biasing the sample. Drag the plot below to inspect the polar concentration.
+
+<details class="code-fold">
+<summary>Show R code (naive 3D sphere sampling)</summary>
+
+```r
+library(dplyr)
+library(latex2exp)
+library(plotly)
+
+n <- 1000
+
+theta_est_naive <- runif(n, min = 0, max = 2 * pi)
+phi_est_naive <- runif(n, min = 0, max = pi)
+
+x_est_naive <- sin(phi_est_naive) * cos(theta_est_naive)
+y_est_naive <- sin(phi_est_naive) * sin(theta_est_naive)
+z_est_naive <- cos(phi_est_naive)
+
+p_naive <- plot_ly(
+  x = x_est_naive,
+  y = y_est_naive,
+  z = z_est_naive,
+  alpha = 0.75,
+  type = "scatter3d",
+  mode = "markers",
+  size = 0.001
+) %>%
+  layout(
+    title = "Naive sampling on Sphere",
+    scene = list(camera = list(eye = list(x = 0.6, y = 0.8, z = 1.25))),
+    annotations = list(
+      x = 1, y = -0.1,
+      text = paste(
+        "Click and drag to move the camera,",
+        "zoom with scroll-wheel"
+      ),
+      showarrow = F, xref = "paper", yref = "paper",
+      xanchor = "right", yanchor = "auto", xshift = 0, yshift = 0,
+      font = list(size = 15, color = "red")
+    )
+  )
+widgetframe::frameWidget(p_naive)
+```
+
+</details>
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_naive_sampling.html" height="430" loading="lazy" title="Naive sampling on Sphere (interactive 3D)"></iframe>
+</div>
+```
+
+To explain why we get these results, let's look at a 2D circle. While the data is distributed uniformly between the angles $\theta$ and $\phi$, the space between each point is being stretched as the points move away from the center of the circle. The stretching generalizes to higher dimensions as shown previously with the clustering at the poles.
+
+![Figure from @Arthur2015](figures/unequal_point_densities.png){fig-align="center" width="60%" .legacy-light-plot}
+
+Mathematically, the proof of clustering at the poles on a sphere is shown by:
+
+$$A = \int^{2\pi}_0 \int^{\pi}_0 \sin\phi\, d\phi\, d\theta$$
+$$\implies dA = \sin(\phi)\, d\phi\, d\theta$$
+
+The surface area element (the spherical Jacobian) depends on $\phi$, so uniformly random angle pairs do not produce constant area density. Because $\sin(\phi)$ vanishes at $\phi = \{0, \pi\}$ (the North and South poles, $z = \pm 1$), regions of equal $(\Delta\theta, \Delta\phi)$ shrink near the poles and pack more points per unit area. Uniform sampling must account for that changing surface area element.
+
+### Sampling with theory
+
+So how do we de-bias the sample? While there are many different ways to correctly sample, I will use **inverse transform sampling** only because in this example we can derive the CDF and each sample is expensive to obtain. In other conditions, accept-reject methods such as rejection sampling or Markov chain Monte Carlo (MCMC) may be more appropriate.
+
+We first need to find a suitable PDF. Suppose $v$ is a point on the sphere $S$. We need to construct a PDF such that the probability density is constant throughout the sphere. We can use a couple facts about probability and the sphere's geometry to find $f(v)$.
+
+1. Points can only be sampled on the surface of the sphere.
+$$\iint_S f(v)\, dA = 1$$
+2. The surface area of the sphere is:
+$$\iint_S dA = \int_0^{2\pi} \int_0^{\pi} \sin(\phi)\, d\phi\, d\theta = 4\pi$$
+
+Hence,
+$$f(v)\,dA = f(\theta, \phi)\, d\theta\, d\phi \implies f(\theta, \phi) = \frac{1}{4\pi}\sin(\phi)$$
+
+We can find the marginal distribution of $\theta$ and $\phi$ from the joint distribution by:
+$$f(\theta) = \int_0^\pi \frac{1}{4\pi}\sin(\phi)\, d\phi = \frac{1}{2\pi}$$
+$$f(\phi) = \int_0^{2\pi} \frac{1}{4\pi}\sin(\phi)\, d\theta = \frac{\sin(\phi)}{2}$$
+
+Because $\theta$ already has constant density, only $\phi$ needs transformation. We can apply inverse transform sampling: first compute the CDF of $f(\phi)$:
+$$F(\phi_0) = \int_0^{\phi_0} \frac{\sin(\phi)}{2}\, d\phi = \frac{1}{2}(1 - \cos(\phi_0))$$
+
+Then, we find the inverse of the CDF:
+$$F^{-1}(u) = \arccos(1 - 2u)$$
+
+Lastly, we uniformly sample $u$ and transform it based on the inverse CDF above:
+$$U \sim \text{Unif}(0,1)$$
+$$X = \arccos(1 - 2U)$$
+
+The transformed distribution $X$ will conform to the target PDF $f(\phi)$.
+
+<details class="code-fold">
+<summary>Show R code (uniform 3D sphere sampling)</summary>
+
+```r
+theta_est <- runif(n, min = 0, max = 2 * pi)
+phi_est <- sapply(runif(n), function(u) acos(1 - 2 * u))
+
+x_est <- sin(phi_est) * cos(theta_est)
+y_est <- sin(phi_est) * sin(theta_est)
+z_est <- cos(phi_est)
+
+p2 <- plot_ly(
+  x = x_est,
+  y = y_est,
+  z = z_est,
+  alpha = 0.75,
+  type = "scatter3d",
+  mode = "markers",
+  size = 0.001
+) %>%
+  layout(
+    title = "Uniform sampling on Sphere",
+    scene = list(camera = list(eye = list(x = 1.25, y = 0.25, z = 0.75))),
+    annotations = list(
+      x = 1, y = -0.1,
+      text = paste(
+        "Click and drag to move the camera,",
+        "zoom with scroll-wheel"
+      ),
+      showarrow = F, xref = "paper", yref = "paper",
+      xanchor = "right", yanchor = "auto", xshift = 0, yshift = 0,
+      font = list(size = 15, color = "red")
+    )
+  )
+widgetframe::frameWidget(p2)
+```
+
+</details>
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_sphere_sampling.html" height="430" loading="lazy" title="Uniform sampling on Sphere (interactive 3D)"></iframe>
+</div>
+```
+
+## Beyond $S^2$: Uniform Sampling on the $d$-Sphere
+
+Inverse transform sampling works cleanly in 3D, where $f(\phi) \propto \sin\phi$ has a trivial closed-form inverse CDF. In higher dimensions ($d > 3$), the standard workhorse is **Muller's (1959) Gaussian-normalization method**: draw $X \sim \mathcal{N}(0, I_d)$ and project onto the unit sphere,
+
+$$Z = \frac{X}{\|X\|_2} \sim \text{Unif}(S^{d-1}).$$
+
+Because the isotropic multivariate Gaussian density $p(x) = (2\pi)^{-d/2}\exp\!\left(-\tfrac{1}{2}\|x\|_2^2\right)$ depends on $x$ solely through its radius $\|x\|_2$, every direction is strictly equally likely by rotational invariance. That gives **$O(d)$ time and zero rejected samples**, compared to rejection sampling inside the bounding hypercube $[-1, 1]^d$, whose acceptance rate equals the ratio of the unit $d$-ball volume to the cube volume:
+
+$$p_{\text{accept}}(d) = \frac{\pi^{d/2}}{2^d\,\Gamma(d/2 + 1)},$$
+
+which collapses super-exponentially from $52.4\%$ in $d = 3$ to $0.25\%$ in $d = 10$ and $< 10^{-7}$ in $d = 20$.
+
+## Takeaways
+
+Probability problems routinely go against intuition, even more so at high dimensions. Sometimes machine learning is not enough and you'll need probability theory to carry the day.
+
+```{=html}
+<div class="widget-frame">
+  <iframe src="./widgets/widget_final.html" height="430" loading="lazy" title="Biased (blue) and uniform (red) samples"></iframe>
+</div>
+```
+
+For an encyclopedic collection of methods to generate uniformly random points on $n$-spheres and in $n$-balls, see Dr. Martin Roberts' *Extreme Learning* guide ([archived copy](https://web.archive.org/web/20230601000000*/http://extremelearning.com.au/how-to-generate-uniformly-random-points-on-n-spheres-and-n-balls/)).

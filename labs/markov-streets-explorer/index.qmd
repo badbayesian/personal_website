@@ -1,0 +1,167 @@
+---
+title: "Markov Streets Live Simulator"
+subtitle: "An interactive zero-server companion to the Riddler Express Markov Streets post."
+date: "2026-12-28"
+toc: false
+code-fold: false
+title-block-banner: false
+---
+
+[&larr; Back to Labs](../index.html) &nbsp;&middot;&nbsp; [Read the original write-up &rarr;](../../blog/riddler-express-markov-streets/index.html)
+
+In **Riddler City**, you start driving **North**. At every intersection you randomly choose a turn under either the **Standard** rule (50% left / 50% right) or **Extra Credit** (⅓ left / ⅓ right / ⅓ straight). After $n$ intersections, what is the probability you are heading North, East, South, or West?
+
+Use the controls below to compare the **exact Markov chain distribution** against a **live Monte Carlo simulation** running directly in your browser (no server required).
+
+```{ojs}
+//| echo: false
+viewof mode = Inputs.radio(
+  ["Standard (50% L / 50% R)", "Extra Credit (⅓ L / ⅓ R / ⅓ Straight)"],
+  {
+    value: "Standard (50% L / 50% R)",
+    label: "Turn rule"
+  }
+)
+
+viewof steps = Inputs.range([1, 30], {
+  value: 10,
+  step: 1,
+  label: "Intersections (n)"
+})
+
+viewof trials = Inputs.range([100, 10000], {
+  value: 2000,
+  step: 100,
+  label: "Monte Carlo trials"
+})
+
+viewof seed = Inputs.button("Re-simulate walks")
+```
+
+```{ojs}
+//| echo: false
+isExtra = mode.startsWith("Extra Credit")
+
+exactDist = {
+  // States: 0=North, 1=East, 2=South, 3=West
+  let p = [1, 0, 0, 0];
+  for (let i = 0; i < steps; i++) {
+    if (isExtra) {
+      p = [
+        (p[0] + p[1] + p[3]) / 3,
+        (p[1] + p[0] + p[2]) / 3,
+        (p[2] + p[1] + p[3]) / 3,
+        (p[3] + p[0] + p[2]) / 3
+      ];
+    } else {
+      p = [
+        0.5 * (p[1] + p[3]),
+        0.5 * (p[0] + p[2]),
+        0.5 * (p[1] + p[3]),
+        0.5 * (p[0] + p[2])
+      ];
+    }
+  }
+  return p;
+}
+
+simResult = {
+  seed; // re-run on button click
+  const counts = [0, 0, 0, 0];
+  // Track one sample trajectory for visualization
+  const path = [{x: 0, y: 0, step: 0}];
+  let sx = 0, sy = 0;
+  const dx = [0, 1, 0, -1];
+  const dy = [1, 0, -1, 0];
+
+  for (let t = 0; t < trials; t++) {
+    let dir = 0;
+    for (let i = 0; i < steps; i++) {
+      let turn;
+      if (isExtra) {
+        const r = Math.random();
+        turn = r < 1/3 ? 3 : r < 2/3 ? 0 : 1; // left, straight, or right
+      } else {
+        turn = Math.random() < 0.5 ? 3 : 1; // left (-1 mod 4) or right (+1)
+      }
+      dir = (dir + turn) % 4;
+      if (t === 0) {
+        sx += dx[dir];
+        sy += dy[dir];
+        path.push({x: sx, y: sy, step: i + 1});
+      }
+    }
+    counts[dir]++;
+  }
+  return {
+    probs: counts.map(c => c / trials),
+    path
+  };
+}
+
+labels = ["North", "East", "South", "West"]
+
+comparison = labels.flatMap((dir, i) => [
+  {direction: dir, method: "Exact Markov", probability: exactDist[i]},
+  {direction: dir, method: "Monte Carlo", probability: simResult.probs[i]}
+])
+
+summaryNote = isExtra
+  ? `driving straight breaks parity, so all four headings converge rapidly toward **25.0%** (exact at n = 10 is **25.001%** = 4,921 / 19,683).`
+  : `parity forces ${steps % 2 === 0 ? "East/West to 0%" : "North/South to 0%"}!`
+
+md`**After ${steps} intersections** (${isExtra ? "Extra Credit" : (steps % 2 === 0 ? "even" : "odd")}): Exact P(North) = **${(exactDist[0] * 100).toFixed(isExtra && steps >= 8 ? 3 : 1)}%**, Simulated P(North) = **${(simResult.probs[0] * 100).toFixed(1)}%** (${summaryNote})`
+```
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 300,
+  marginLeft: 56,
+  y: {label: "Probability", domain: [0, 0.6], percent: true, grid: true},
+  x: {label: null, axis: null},
+  fx: {label: "Final Heading", domain: labels},
+  color: {
+    legend: true,
+    domain: ["Exact Markov", "Monte Carlo"],
+    range: ["var(--kilim-c3)", "var(--kilim-pri)"]
+  },
+  marks: [
+    Plot.barY(comparison, {
+      x: "method",
+      y: "probability",
+      fx: "direction",
+      fill: "method",
+      tip: true
+    }),
+    Plot.ruleY([0])
+  ],
+  style: {
+    background: "transparent",
+    fontSize: "13px"
+  }
+})
+```
+
+### One Random Sample Walk
+
+```{ojs}
+//| echo: false
+Plot.plot({
+  height: 320,
+  grid: true,
+  aspectRatio: 1,
+  x: {label: "East / West blocks"},
+  y: {label: "North / South blocks"},
+  marks: [
+    Plot.line(simResult.path, {x: "x", y: "y", stroke: "var(--kilim-c3)", strokeWidth: 2.5}),
+    Plot.dot(simResult.path.slice(1, -1), {x: "x", y: "y", fill: "var(--kilim-c4)", r: 3.5, title: d => `Step ${d.step}: (${d.x}, ${d.y})`}),
+    Plot.dot([simResult.path[0]], {x: "x", y: "y", fill: "var(--kilim-pri)", r: 6, title: () => "Start (0, 0)"}),
+    Plot.dot([simResult.path[simResult.path.length - 1]], {x: "x", y: "y", fill: "var(--kilim-c2)", r: 6.5, title: d => `End step ${d.step}: (${d.x}, ${d.y})`})
+  ],
+  style: {
+    background: "transparent",
+    fontSize: "13px"
+  }
+})
+```

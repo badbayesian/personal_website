@@ -1,0 +1,123 @@
+---
+title: "About"
+toc: true
+toc-title: "On this page"
+title-block-banner: false
+---
+
+```{=html}
+<div class="bb-about-grid">
+  <div class="bb-avatar-card">
+    <img src="../assets/images/avatar.png" alt="Daniel Silva-Inclan" />
+    <h2>Daniel Silva-Inclan</h2>
+    <p class="role">Senior Data Scientist</p>
+    <p class="org">Google &middot; Chicago, IL</p>
+    <div class="bb-social-row">
+      <a href="https://github.com/badbayesian" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://www.linkedin.com/in/daniel-silva-inclan-37845196/" target="_blank" rel="noopener">LinkedIn</a>
+      <a href="mailto:badbayesian@gmail.com">Email</a>
+    </div>
+  </div>
+  <div>
+    <p>Hi, I'm <strong>Daniel Silva-Inclan</strong>. I build statistical models, optimization frameworks, and production ML software in finance and economics.</p>
+    <p>At <strong>Google</strong>, I work as a Senior Data Scientist developing AI and ML software in finance. Previously at <strong>EY</strong>, I led cross-functional data science and data engineering teams in Banking &amp; Capital Markets, designing and productionizing GenAI document-intelligence pipelines, synthetic data workflows, and cloud-native ETL platforms on <strong>Databricks</strong>, <strong>Snowflake</strong>, and <strong>Azure</strong>.</p>
+    <p>My roots are in economic research. At the <strong>International Monetary Fund (IMF)</strong> and the <strong>Becker Friedman Institute</strong> at the University of Chicago, I built parallelized optimization frameworks and differentially private synthetic data tools to make economic modeling faster, more reliable, and reproducible.</p>
+    <p>Outside of work, you'll find me tinkering with home automation, self-hosting services on TrueNAS (media, photography, analytics), experimenting with sous-vide and smoker recipes, or climbing the ladder in <em>Age of Empires II: DE</em>.</p>
+
+    <div class="bb-resume-grid" style="margin-top: 1.25rem;">
+      <div class="bb-info-card">
+        <h4>Interests</h4>
+        <ul>
+          <li>Optimization &amp; Metaheuristics</li>
+          <li>Causal Inference (ML &amp; Econometrics)</li>
+          <li>Differential Privacy &amp; Synthetic Data</li>
+          <li>Self-hosted Homelab &amp; Sous-vide Cooking</li>
+        </ul>
+      </div>
+      <div class="bb-info-card">
+        <h4>Education</h4>
+        <ul>
+          <li><strong>M.S. Computer Science (HPC)</strong>, UChicago, 2020</li>
+          <li><strong>B.S. Statistics</strong>, UChicago, 2016</li>
+          <li><strong>B.A. Economics</strong>, UChicago, 2016</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+```
+
+## Experience
+
+```{=html}
+<div class="bb-timeline">
+  <div class="bb-tl-item">
+    <h3>Senior Data Scientist</h3>
+    <div class="bb-tl-org">Google &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Aug 2026 – Present</div>
+    <ul>
+      <li>Senior Data Scientist (L5) focused on developing AI / ML software in finance.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Data Science Manager <span style="font-weight:400; color:var(--kilim-muted); font-size:0.95rem;">(prev. Senior Data Scientist)</span></h3>
+    <div class="bb-tl-org">Ernst &amp; Young (EY) &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Jan 2022 – Jul 2026 &middot; Manager Jul 2024 – Jul 2026</div>
+    <ul>
+      <li>Led cross-functional teams productionizing GenAI solutions on Azure/Databricks (AI Foundry, MLflow), delivering RAG document-intelligence and synthetic data pipelines (one showcased at a 3,000+ attendee convention).</li>
+      <li>Managed multiple 4–6 person data science and engineering teams delivering high-volume financial transaction ETL, owning architecture, IaC, CI/CD, and documentation.</li>
+      <li>Coordinated legacy-to-cloud migrations to Databricks and Snowflake using SQL, PySpark, Snowpark, and dbt.</li>
+      <li>Directed Audit, FinOps, Data, and Data Science alignment for a cryptocurrency exchange's IPO audit-readiness reconciliation pipelines.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Contract AI, ML &amp; Web-Stack Developer</h3>
+    <div class="bb-tl-org">Independent &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Sep 2022 – Present</div>
+    <ul>
+      <li>Build and maintain custom AI, ML, and full-stack web applications for local Chicago businesses.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Research Developer (A9)</h3>
+    <div class="bb-tl-org">International Monetary Fund (IMF) &middot; Washington, DC</div>
+    <div class="bb-tl-date">Apr 2021 – Oct 2021</div>
+    <ul>
+      <li>Built a parallelized two-stage multistart optimization pipeline in Python with high-dimensional diagnostic visualizations in R to detect multiple equilibria, cutting model iteration from weeks to days.</li>
+      <li>Contributed to the Integrated Policy Framework analyzing monetary policy, capital controls, FX intervention, and macroprudential policy.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Research Assistant</h3>
+    <div class="bb-tl-org">Becker Friedman Institute (UChicago) &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Jun 2018 – Jun 2020</div>
+    <ul>
+      <li>Researched and built Python tools for differentially private synthetic tax data (IRS PUF) using k-anonymity and Bayesian networks.</li>
+      <li>Prototyped ML-driven automated error correction for tax document validation.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Data Scientist</h3>
+    <div class="bb-tl-org">Civis Analytics &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Sep 2016 – Sep 2017</div>
+    <ul>
+      <li>Delivered customer segmentation pipelines for a Fortune-50 food company with BCG, and prototyped heterogeneous treatment effect media-mix models for Verizon.</li>
+      <li>Built geospatial analysis pipelines and interactive mapping tools (R, Python, QGIS, PostgreSQL).</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Research Assistant</h3>
+    <div class="bb-tl-org">University of Chicago &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Apr 2016 – Sep 2016</div>
+    <ul>
+      <li>Simulated Shapley-Shubik and Banzhaf power indices in R for Chilean political coalition analysis, plus nonparametric price discrimination models in Matlab and R.</li>
+    </ul>
+  </div>
+</div>
+```

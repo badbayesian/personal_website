@@ -1,0 +1,105 @@
+project:
+  type: website
+  output-dir: _site
+  render:
+    - "*.qmd"
+    - "blog/**/*.qmd"
+    - "blog/**/*.ipynb"
+    - "labs/**/*.qmd"
+    - "about/**/*.qmd"
+    - "resume/**/*.qmd"
+    - "!docs/"
+    - "!infra/"
+    - "!README.md"
+  resources:
+    - _redirects
+    - resume/resume.pdf
+    - assets/**
+    - blog/*/widgets/**
+    - blog/*/figures/**
+    - blog/*/*.csv
+    - blog/*/*.R
+    - blog/*/*.py
+    - blog/*/*.go
+    - blog/*/*.bash
+    - blog/*/*.txt
+    - blog/*/*.gif
+    - blog/*/*.png
+    - blog/*/*.jpg
+    - blog/*/*.jpeg
+    - blog/*/*.svg
+    - blog/*/*.pdf
+    - blog/*/*.tex
+
+execute:
+  freeze: auto
+
+website:
+  title: "badbayesian"
+  description: "Quantitative essays, reproducible notebooks, and interactive simulations by Daniel Silva-Inclan."
+  site-url: "https://badbayesian.com"
+  favicon: "assets/images/bb-favicon.svg"
+  image: "assets/images/og-card.jpg"
+  open-graph: true
+  twitter-card:
+    creator: "@badbayesian"
+    site: "@badbayesian"
+    card-style: summary_large_image
+  search:
+    location: navbar
+    type: overlay
+  navbar:
+    title: "badbayesian"
+    logo: "assets/images/bb-seal.svg"
+    logo-alt: "badbayesian"
+    collapse-below: md
+    pinned: true
+    right:
+      - text: "Blog"
+        href: blog/index.qmd
+      - text: "Labs"
+        href: labs/index.qmd
+      - text: "About"
+        href: about/index.qmd
+      - text: "Resume"
+        href: resume/index.qmd
+      - icon: github
+        href: https://github.com/badbayesian
+        aria-label: "GitHub"
+      - icon: linkedin
+        href: https://www.linkedin.com/in/daniel-silva-inclan-37845196/
+        aria-label: "LinkedIn"
+      - icon: rss
+        href: blog/index.xml
+        aria-label: "RSS Feed"
+  page-footer:
+    left: "![badbayesian](/assets/images/bb-colophon.svg){.bb-footer-seal} &copy; Daniel Silva-Inclan &middot; Content licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)"
+    right:
+      - icon: github
+        href: https://github.com/badbayesian
+        aria-label: "GitHub"
+      - icon: linkedin
+        href: https://www.linkedin.com/in/daniel-silva-inclan-37845196/
+        aria-label: "LinkedIn"
+      - icon: envelope
+        href: mailto:badbayesian@gmail.com
+        aria-label: "Email"
+      - icon: rss
+        href: blog/index.xml
+        aria-label: "RSS Feed"
+
+format:
+  html:
+    theme:
+      light: [cosmo, styles/kilim-light.scss]
+      dark: [cosmo, styles/kilim-dark.scss]
+    respect-user-color-scheme: true
+    toc: true
+    toc-location: right
+    toc-depth: 3
+    code-copy: true
+    code-overflow: wrap
+    smooth-scroll: true
+    html-math-method: katex
+    anchor-sections: true
+    include-in-header: includes/head.html

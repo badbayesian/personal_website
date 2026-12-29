@@ -1,0 +1,60 @@
+/*-- scss:defaults --*/
+// T1 · Ruby & Gold — Light Mode (RG2 · Racing Green Velvet)
+// Flip $light-navbar-style to "stripe" or "clean" to switch Light Mode navbar style.
+$light-navbar-style: "dyed";
+
+$kilim-bg: #F9F7F0;
+$kilim-surf: #FFFFFF;
+$kilim-surf-alt: #EFEFE5;
+$kilim-fg: #10231B;
+$kilim-muted: #4B6157;
+$kilim-line: #D8DDD0;
+$kilim-nav-bg: #0E3D2E;
+$kilim-nav-fg: #F9F7F0;
+$kilim-nav-muted: #B6D6C8;
+$kilim-nav-act: #FFCA40;
+$kilim-pri: #C4192F;
+$kilim-pri-soft: #FDE2E6;
+$kilim-c2: #9C5E00;
+$kilim-c2-soft: #FDEFD2;
+$kilim-c3: #116344;
+$kilim-c3-soft: #DCF4E9;
+$kilim-c4: #387038;
+$kilim-c4-soft: #E4F3E1;
+$kilim-cta-bg: #C4192F;
+$kilim-cta-fg: #FFFDF9;
+$kilim-seal-bg: #C4192F;
+$kilim-seal-fg: #F9F7F0;
+$kilim-seal-ring: #FFCA40;
+$kilim-code-bg: #EFF1E8;
+$kilim-code-fg: #13271F;
+
+$font-family-sans-serif: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+$font-family-monospace: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+$headings-font-family: "Newsreader", Georgia, "Times New Roman", serif;
+$headings-font-weight: 700;
+$line-height-base: 1.68;
+$font-size-base: 1.02rem;
+$border-radius: 0.55rem;
+$border-radius-lg: 0.75rem;
+$code-block-border-left: false;
+
+$body-bg: $kilim-bg;
+$body-color: $kilim-fg;
+$primary: $kilim-pri;
+$secondary: $kilim-c2;
+$link-color: $kilim-pri;
+$link-hover-color: $kilim-c2;
+$navbar-bg: $kilim-nav-bg;
+$navbar-fg: $kilim-nav-fg;
+$navbar-hl: $kilim-nav-act;
+$border-color: $kilim-line;
+$code-bg: $kilim-code-bg;
+$code-color: $kilim-c2;
+$card-bg: $kilim-surf;
+$card-border-color: $kilim-line;
+$footer-bg: $kilim-surf-alt;
+$footer-fg: $kilim-muted;
+
+/*-- scss:rules --*/
+@import "tokens";

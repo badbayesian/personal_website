@@ -1,0 +1,166 @@
+---
+title: "Visualizing US Continental Growth from 1783 to Today"
+author: "Daniel Silva-Inclan"
+date: "2020-08-10"
+date-modified: "2026-12-28"
+description: "Animating 240 years of historical US continental borders using shapefiles, the Albers projection, and gganimate."
+categories: [R, maps, US, animation]
+image: cover.jpg
+execute:
+  eval: false
+---
+
+::: {.callout-note}
+## TL;DR
+Using Newberry Library historical boundary shapefiles via `USAboundaries`, `sf`, the equal-area Albers projection, and `gganimate`, we animate more than two centuries of shifting continental US state and territorial borders from 1783 to 2000.
+:::
+
+On September 3, 1783, the United States and Great Britain signed the Treaty of Paris. The Treaty ended the American Revolution, with Great Britain recognizing the United States as an independent nation. While the United States has existed for less than 250 years, its political boundaries have increased over 360%. We can use R to animate the growth of US borders over time.
+
+To draw historical US borders over time, shapefiles store vector polygons that can be projected and animated. The Newberry Library maintains an atlas of historical county boundaries, accessible directly through the `USAboundaries` R package.
+
+```r
+install.packages("USAboundaries")
+# Or
+# devtools::install_github("ropensci/USAboundaries")
+# devtools::install_github("ropensci/USAboundariesData")
+```
+
+This post will focus on just the continental US. With a simple `lapply` call (or `map` in other languages), we can download the US state boundaries for every year in the data set.
+
+```r
+library(USAboundaries)
+library(dplyr)
+library(sf)
+continental_us <- state_codes$state_name[-c(2, 12, 52:69)]
+dates <- seq(as.Date("1783-09-03"), as.Date("2000-12-31"), by = "years")
+maps <- lapply(dates, function(date) {
+  map <- us_states(map_date = date, resolution = "high", states = continental_us)
+  map$year <- date
+  map$states <- TRUE
+  map
+}) %>%
+  bind_rows()
+```
+
+The final object, `maps`, is a spatial dataframe allowing for all operations of both dataframes and spatial objects. In our case, each row corresponds to information of a state at some point in time. The geometry column stores the polygon which defines the boundaries.
+
+```r
+head(maps)
+```
+
+```text
+## Simple feature collection with 6 features and 20 fields
+## geometry type:  MULTIPOLYGON
+## dimension:      XY
+## bbox:           xmin: -91.65403 ymin: 30.35712 xmax: -66.94993 ymax: 47.4597
+## geographic CRS: WGS 84
+##   id_num           name       id version start_date   end_date
+## 1     22    Connecticut ct_state       1 1783-09-03 1786-09-13
+## 2     28       Delaware de_state       1 1783-09-03 2000-12-31
+## 3     42        Georgia ga_state       1 1783-09-03 1798-04-06
+## 4     76  Massachusetts ma_state       1 1783-09-03 1804-12-30
+## 5     81       Maryland md_state       1 1783-09-03 1791-03-29
+## 6    116 North Carolina nc_state       1 1783-09-03 1790-04-01
+```
+
+Projection choice matters before plotting. Every map projection maps a 3D Earth onto a 2D sheet, trading off area distortion against shape distortion. Many US maps use the [Albers projection](https://en.wikipedia.org/wiki/Albers_projection) to minimize distortion across North America. An equal-area projection like Albers is also required when measuring territorial growth via `sf::st_area()`, because conformal projections such as Mercator preserve local angles while inflating higher-latitude areas.
+
+![Albers projection. All the circles are identical in 3D space, however, they distort when mapped to 2D space. Note that the circles in North America are minimally distorted.](albers_projection.png){fig-align="center"}
+
+### Plotting maps with spatial dataframes is easy with ggplot!
+
+With `geom_sf()`, plotting maps in ggplot is identical to using regular ggplot.
+
+```r
+library(ggplot2)
+
+albers_projection <- paste0(
+  "+proj=aea +lat_1=29.5 +lat_2=45.5 +lat_0=37.5 ",
+  "+lon_0=-96 +x_0=0 +y_0=0 +ellps=GRS80 ",
+  "+datum=NAD83 +units=m +no_defs"
+)
+
+filter(maps, year == "1784-09-03") %>%
+  ggplot() +
+  geom_sf(aes(fill = name)) +
+  coord_sf(crs = albers_projection) +
+  theme_bw() +
+  labs(title = "United States (1784)",
+       fill = "States",
+       caption = "Thirteen Colonies + Vermont Republic")
+```
+
+![United States (1784): Thirteen Colonies + Vermont Republic](figures/unnamed-chunk-4-1.png){fig-align="center" .legacy-light-plot}
+
+### Animating the map
+
+Filtering the spatial dataframe by year drives the animation via `transition_manual(year)`, creating one frame per year. `{frame}` exposes the frame index so `historical_events(frame)` updates the subtitle for each year. `gganimate` builds lazily until `animated_map` prints or `animate()` runs, and complex shapefiles take a few minutes to render.
+
+<details class="code-fold">
+<summary>Show R animation code</summary>
+
+```r
+library(gganimate)
+library(ggspatial)
+
+historical_events <- function(frame) {
+  year <- 1783 + (frame - 1)
+  event <- case_when(
+    year <= 1803 ~ "Organization of territory after Revolutionary War",
+    year <= 1819 ~ "Purchase of Louisiana and Spanish Cession",
+    year <= 1845 ~ "Northwest expansion (inc. Trail of Tears)",
+    year <= 1861 ~ "Mexican-American War and Southwest expansion",
+    year <= 1865 ~ "Civil War",
+    year <= 1897 ~ "Reconstruction and western statehood",
+    year <= 1945 ~ "Pacific and Caribbean expansion (not included)",
+    year <= 2000 ~ "Present day"
+  )
+  return(event)
+}
+
+## Full size US
+usa <- filter(maps, year == "2000-9-3")
+usa$geometry <- st_union(usa)
+usa <- slice(usa, 1)
+usa[, -length(colnames(usa))] <- NA
+usa[nrow(usa) + length(dates) - 1, ] <- NA
+usa$year <- dates
+usa$geometry <- usa$geometry[1]
+usa$states <- FALSE
+
+maps <- bind_rows(maps, usa)
+
+animated_map <- ggplot(maps) +
+  geom_sf(aes(color = states, fill = terr_type)) +
+  coord_sf(crs = albers_projection) +
+  theme_bw() +
+  transition_manual(year) +
+  labs(
+    title = "United States ({1783 + (frame - 1)})",
+    subtitle = "{historical_events(frame)}",
+    caption = paste(
+      "Continental US (48 states); Data from",
+      "Newberry Library’s Atlas of Historical County Boundaries,"
+    )
+  ) +
+  annotation_north_arrow(
+    location = "bl", which_north = "true",
+    pad_x = unit(0.75, "in"), pad_y = unit(0.5, "in"),
+    style = north_arrow_fancy_orienteering
+  ) +
+  annotation_scale(location = "bl", width_hint = 0.5) +
+  scale_color_manual(values = c("grey", "black")) +
+  guides(fill = guide_legend(title = "Territory Type"),
+         color = "none")
+
+gif <- animate(animated_map, renderer = gifski_renderer(),
+               nframes = length(dates), duration = 75)
+anim_save("us_expansion.gif", gif)
+```
+
+</details>
+
+![Animated growth of the Continental United States from 1783 to 2000](us_expansion.gif){fig-align="center"}
+
+You can inspect or download the full script in [us_expansion.R](us_expansion.R).

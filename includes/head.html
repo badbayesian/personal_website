@@ -1,0 +1,164 @@
+<!-- Google Fonts: T1 Typography (Newsreader + Inter + JetBrains Mono) -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link
+  href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400&display=swap"
+  rel="stylesheet"
+/>
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+
+<!-- Dark-first OS-preference initializer (runs before first paint to avoid FOUC) -->
+<script>
+  (function () {
+    try {
+      var stored = localStorage.getItem("quarto-color-scheme");
+      var prefersLight =
+        window.matchMedia &&
+        window.matchMedia("(prefers-color-scheme: light)").matches;
+      if (!stored && !prefersLight) {
+        localStorage.setItem("quarto-color-scheme", "alternate");
+      }
+    } catch (e) {
+      // Ignore storage access errors (private browsing, etc.)
+    }
+  })();
+</script>
+
+<!-- Dual-weight R1 navbar mark with M3 rolling-ball hover/tap animation -->
+<script>
+  (function () {
+    document.addEventListener("DOMContentLoaded", function () {
+      var brand = document.querySelector(".navbar-brand");
+      if (!brand) return;
+      var imgs = brand.querySelectorAll("img.navbar-logo");
+      if (!imgs.length) return;
+
+      var NS = "http://www.w3.org/2000/svg";
+      var STROKE_D = "M10.0,87.9 L11.8,87.8 L13.6,87.6 L15.4,87.4 L17.1,87.1 L18.9,86.5 L20.7,85.8 L22.5,84.6 L24.3,83.0 L26.1,80.6 L27.9,77.4 L29.6,73.2 L31.4,67.9 L33.2,61.7 L35.0,54.8 L36.8,47.9 L38.6,41.5 L40.4,36.2 L42.1,32.3 L43.9,29.9 L45.7,29.0 L47.5,29.4 L49.3,30.8 L51.1,33.0 L52.9,35.8 L54.6,38.9 L56.4,42.4 L58.2,46.0 L60.0,49.6 L61.8,53.2 L63.6,56.8 L65.4,60.1 L67.1,63.3 L68.9,66.3 L70.7,69.1 L72.5,71.6 L74.3,73.9 L76.1,76.0 L77.9,77.8 L79.6,79.4 L81.4,80.9 L83.2,82.1 L85.0,83.1 L86.8,84.0 L88.6,84.8 L90.4,85.4 L92.1,85.9 L93.9,86.3 L95.7,86.7 L97.5,87.0 L99.3,87.2 L101.1,87.4 L102.9,87.5 L104.6,87.6 L106.4,87.7 L108.2,87.8 L110.0,87.9";
+
+      var svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("class", "navbar-logo bb-live-seal");
+      svg.setAttribute("viewBox", "6 14 110 84");
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", "badbayesian");
+
+      var axis = document.createElementNS(NS, "line");
+      axis.setAttribute("x1", "10");
+      axis.setAttribute("y1", "89");
+      axis.setAttribute("x2", "110");
+      axis.setAttribute("y2", "89");
+      axis.setAttribute("stroke", "#FFCA40");
+      axis.setAttribute("stroke-width", "2");
+      axis.setAttribute("opacity", "0.34");
+      axis.setAttribute("stroke-linecap", "round");
+
+      var path = document.createElementNS(NS, "path");
+      path.setAttribute("d", STROKE_D);
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "#FFCA40");
+      path.setAttribute("stroke-width", "6.5");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+
+      var ball = document.createElementNS(NS, "circle");
+      ball.setAttribute("class", "bb-outlier-ball");
+      ball.setAttribute("cx", "98");
+      ball.setAttribute("cy", "64");
+      ball.setAttribute("r", "9.0");
+      ball.setAttribute("fill", "#EC3B52");
+
+      svg.appendChild(axis);
+      svg.appendChild(path);
+      svg.appendChild(ball);
+
+      brand.insertBefore(svg, imgs[0]);
+      for (var i = 0; i < imgs.length; i++) {
+        imgs[i].remove();
+      }
+
+      if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        return;
+      }
+
+      function evalCurve(x) {
+        var z = (x - 36) / 21;
+        var s = (1 + Math.tanh(2.2 * z)) * 0.5;
+        return Math.exp(-0.5 * z * z) * s;
+      }
+      var maxV = 0;
+      for (var k = 10; k <= 110; k += 0.25) {
+        var v = evalCurve(k);
+        if (v > maxV) maxV = v;
+      }
+      function yOf(x) {
+        return 88 - 59 * (evalCurve(x) / maxV);
+      }
+      function ballOnCurve(x, R) {
+        var eps = 0.2;
+        var dy = (yOf(x + eps) - yOf(x - eps)) / (2 * eps);
+        var len = Math.hypot(dy, -1);
+        return { cx: x + R * (dy / len), cy: yOf(x) + R * (-1 / len) };
+      }
+
+      var REST = { cx: 98, cy: 64 };
+      var R = 13.6;
+      var DUR = 1280;
+      var running = false;
+
+      function triggerRoll() {
+        if (running) return;
+        running = true;
+        var t0 = performance.now();
+        function frame(now) {
+          var u = Math.min(1, (now - t0) / DUR);
+          var pos;
+          if (u < 0.22) {
+            var t = u / 0.22;
+            var ease = t * t * (3 - 2 * t);
+            var p1 = ballOnCurve(47, R);
+            pos = {
+              cx: REST.cx + (p1.cx - REST.cx) * ease,
+              cy: REST.cy + (p1.cy - REST.cy) * ease - 16 * Math.sin(Math.PI * t)
+            };
+          } else if (u < 0.82) {
+            var t2 = (u - 0.22) / 0.60;
+            var s = Math.pow(t2, 1.38);
+            pos = ballOnCurve(47 + (101 - 47) * s, R);
+          } else {
+            var t3 = (u - 0.82) / 0.18;
+            var ease3 = 1 - Math.pow(1 - t3, 3);
+            var pEnd = ballOnCurve(101, R);
+            pos = {
+              cx: pEnd.cx + (REST.cx - pEnd.cx) * ease3,
+              cy: pEnd.cy + (REST.cy - pEnd.cy) * ease3
+            };
+          }
+          ball.setAttribute("cx", pos.cx.toFixed(2));
+          ball.setAttribute("cy", pos.cy.toFixed(2));
+          if (u < 1) {
+            requestAnimationFrame(frame);
+          } else {
+            ball.setAttribute("cx", String(REST.cx));
+            ball.setAttribute("cy", String(REST.cy));
+            running = false;
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+
+      brand.addEventListener("mouseenter", triggerRoll);
+      brand.addEventListener("focus", triggerRoll);
+      brand.addEventListener("touchstart", triggerRoll, { passive: true });
+    });
+  })();
+</script>
+
+<!-- Phase 2: Self-hosted Umami Analytics hook
+     Uncomment after deploying infra/umami on Portainer and routing analytics.badbayesian.com via cloudflared.
+     Custom events are already wired on Resume PDF download and Lab launch buttons (data-umami-event).
+<script
+  defer
+  src="https://analytics.badbayesian.com/script.js"
+  data-website-id="REPLACE-WITH-UMAMI-WEBSITE-ID"
+></script>
+-->

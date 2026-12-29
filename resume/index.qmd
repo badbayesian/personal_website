@@ -1,0 +1,142 @@
+---
+title: "Resume"
+toc: true
+toc-title: "Sections"
+title-block-banner: false
+---
+
+```{=html}
+<div class="bb-resume-header">
+  <div>
+    <h2 style="margin:0 0 0.2rem;">Daniel Silva-Inclan</h2>
+    <p style="margin:0; font-size:0.9rem; color:var(--kilim-muted);">
+      Chicago, IL &middot;
+      <a href="mailto:badbayesian@gmail.com">badbayesian@gmail.com</a> &middot;
+      <a href="https://github.com/badbayesian" target="_blank" rel="noopener">github.com/badbayesian</a>
+    </p>
+    <p style="margin:0.2rem 0 0; font-family:var(--font-monospace); font-size:0.75rem; color:var(--kilim-muted);">
+      Last updated December 28, 2026
+    </p>
+  </div>
+  <div class="bb-actions bb-no-print">
+    <!-- Temporarily hidden while resume.pdf is updated from Jan 2026 (EY) to Google:
+    <a class="bb-btn-primary" href="./resume.pdf" download data-umami-event="resume-pdf-download">Download PDF</a>
+    -->
+    <button class="bb-btn-primary" onclick="window.print()" type="button">Print Page</button>
+  </div>
+</div>
+```
+
+## Education
+
+- **University of Chicago**: M.S. in Computer Science (Specialization in High-Performance Computing), 2020
+- **University of Chicago**: B.S. in Statistics; B.A. in Economics, 2016
+  - Undergraduate honors thesis in Economics presented at the **2016 Joint Statistical Meetings (ASA, Chicago)**; SPAAC Finalist.
+
+## Technical Skills
+
+```{=html}
+<div class="bb-resume-grid">
+  <div class="bb-info-card">
+    <h4>Languages &amp; Data Science</h4>
+    <p>Python (pandas, scikit-learn, dbt, Streamlit) &middot; R (tidyverse, Shiny, leaflet, data.table) &middot; SQL &middot; TensorFlow &middot; Stan (PyStan, RStan) &middot; Go &middot; C/C++ &middot; Julia</p>
+  </div>
+  <div class="bb-info-card">
+    <h4>Cloud, Data Platforms &amp; Infra</h4>
+    <p>Databricks &middot; Snowflake &middot; Azure (AI Foundry, MLflow, Cosmos DB) &middot; AWS &middot; Docker &middot; Terraform &middot; GitHub Actions &middot; Airflow &middot; Spark / Kafka / Hadoop &middot; git / bash / vim</p>
+  </div>
+</div>
+```
+
+## Experience
+
+```{=html}
+<div class="bb-timeline">
+  <div class="bb-tl-item">
+    <h3>Senior Data Scientist</h3>
+    <div class="bb-tl-org">Google &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Aug 2026 – Present</div>
+    <ul>
+      <li>Senior Data Scientist (L5) focused on developing AI / ML software in finance.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Data Science Manager <span style="font-weight:400; color:var(--kilim-muted); font-size:0.9rem;">(Jul 2024 – Jul 2026)</span></h3>
+    <div class="bb-tl-org">Ernst &amp; Young (EY) &middot; Banking &amp; Capital Markets &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Senior Data Scientist: Jan 2022 – Jul 2024</div>
+    <ul>
+      <li>Led cross-functional teams to productionize GenAI solutions on Azure/Databricks (AI Foundry, MLflow), delivering RAG document-intelligence and synthetic data pipelines; one showcased at a 3,000+ attendee convention.</li>
+      <li>Managed multiple 4–6 person data science/engineering teams building high-volume financial transaction ETL across multiple engagements; owned architecture, development, IaC, CI/CD, and documentation.</li>
+      <li>Delivered legacy-to-cloud modernization work coordinating migrations to Databricks/Snowflake using SQL, PySpark, Snowpark, and dbt, sequencing releases to reduce risk.</li>
+      <li>Directed stakeholder alignment across Audit, FinOps, Data, and Data Science for a cryptocurrency exchange's IPO audit-readiness, delivering ETL and reconciliation pipelines with clear compliance ownership.</li>
+      <li>Built and scaled internal ML/GenAI tooling (slide generators, time-series pipelines, AI POVs) and mentored teams on adoption; served on AI &amp; Data hiring committees.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Contract AI, ML &amp; Web-Stack Developer</h3>
+    <div class="bb-tl-org">Independent &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Sep 2022 – Present</div>
+    <ul>
+      <li>Building and maintaining custom AI, ML, and web-stack applications for local Chicago companies.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Research Developer (A9)</h3>
+    <div class="bb-tl-org">International Monetary Fund (IMF) &middot; Washington, DC</div>
+    <div class="bb-tl-date">Apr 2021 – Oct 2021</div>
+    <ul>
+      <li>Developed a research pipeline to analyze and diagnose multiple-equilibria dynamics in proposed economic models, cutting iteration time from weeks to days.</li>
+      <li>Implemented a parallelized two-stage multistart optimization framework in Python with high-dimensional diagnostic visualizations in R.</li>
+      <li>Contributed to the Integrated Policy Framework covering optimal monetary policy, capital controls, FX intervention, and macroprudential policy.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Research Assistant</h3>
+    <div class="bb-tl-org">Becker Friedman Institute (BFI) &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Jun 2018 – Jun 2020</div>
+    <ul>
+      <li>Researched and developed Python packages for private and synthetic data generation on sensitive IRS tax data (PUF) using differential privacy, k-anonymity, and Bayesian networks.</li>
+      <li>Prototyped an ML-driven error-correction pipeline in Python to automate editing and validation of IRS tax documents.</li>
+    </ul>
+  </div>
+
+  <div class="bb-tl-item">
+    <h3>Data Scientist</h3>
+    <div class="bb-tl-org">Civis Analytics &middot; Chicago, IL</div>
+    <div class="bb-tl-date">Sep 2016 – Sep 2017</div>
+    <ul>
+      <li>Delivered a scalable customer segmentation pipeline for a Fortune-50 food company (with BCG) to guide targeted digital advertising.</li>
+      <li>Prototyped a media-mix pipeline to evaluate Verizon digital marketing campaigns via heterogeneous treatment effect modeling.</li>
+      <li>Built geospatial data pipelines (R, Python, QGIS, PostgreSQL) and interactive mapping tools for internal and external teams.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Open-Source & Personal
+
+```{=html}
+<div class="bb-resume-grid">
+  <div class="bb-info-card">
+    <h4>Open-Source Contributions</h4>
+    <ul>
+      <li><strong>ICSS:</strong> R package of Inclan/Tiao '93 variance changepoints</li>
+      <li><strong>tigris / tidycensus:</strong> Tidy-style R APIs for US Census shapefiles and data (Kyle Walker)</li>
+    </ul>
+  </div>
+  <div class="bb-info-card">
+    <h4>Homelab &amp; Self-Hosting</h4>
+    <ul>
+      <li>Designed and operate a TrueNAS home server running Home Assistant, Jellyfin, Immich, and isolated Docker stacks behind Cloudflare Tunnel.</li>
+    </ul>
+  </div>
+</div>
+```
+
+## Selected Coursework
+
+Machine Learning &middot; Stochastic Processes &middot; Parallel Programming &middot; Product Management &middot; Big Data &middot; Honors Economic Analysis (I–IV) &middot; Honors Econometrics (A &amp; B) &middot; Honors Game Theory &middot; Accelerated Real Analysis (I–III) &middot; Professional Writing

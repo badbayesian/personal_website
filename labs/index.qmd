@@ -1,0 +1,21 @@
+---
+title: "Labs & Projects"
+subtitle: "Interactive explorers running directly in your browser, open-source contributions, and upcoming self-hosted demos."
+page-layout: full
+toc: false
+title-block-banner: false
+listing:
+  id: labs-grid
+  contents: labs.yml
+  template: ../templates/labs-cards.ejs
+  fields: [title, description, runtime, stack, status, cta, href, id, visual_label, runtime_class, external]
+---
+
+::: {.callout-note}
+## Layered Interactivity Architecture
+- **Browser-side first (`OJS` / `marimo WASM`):** Zero-server interactive explorers embedded inside posts or hosted on Cloudflare Pages, with no cold starts and no homelab exposure.
+- **Isolated homelab compute (`labs.badbayesian.com`):** When an experiment needs large datasets, native C/Numba solvers, or local GPU/Ollama inference, it runs inside a locked-down, non-root Docker container on a dedicated public network via `cloudflared`.
+:::
+
+::: {#labs-grid}
+:::

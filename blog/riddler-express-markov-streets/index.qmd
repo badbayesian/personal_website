@@ -1,0 +1,184 @@
+---
+title: "Markov Streets"
+author: "Daniel Silva-Inclan"
+date: "2020-06-29"
+date-modified: "2026-12-28"
+description: "Solving 538's Riddler Express about driving randomly through a city grid using two methods: Markov chains and simulation study."
+categories: [python, theory, The Riddler]
+image: cover.jpg
+code-fold: false
+execute:
+  eval: false
+---
+
+::: {.callout-note}
+## TL;DR
+Modeling turns as a 4-state Markov chain gives exact answers directly via matrix powers $A^{10}$: **$0.5$** after 10 intersections under the standard left/right rule, and **$\frac{4,921}{19,683} \approx 0.25001$** in the ⅓ left / ⅓ right / ⅓ straight Extra Credit.
+:::
+
+::: {.callout-tip}
+## Try the Interactive Companion
+Play with intersection counts and compare exact Markov transition powers against live Monte Carlo walks in the [Markov Streets Live Simulator](../../labs/markov-streets-explorer/index.html) (supporting **both Standard and Extra Credit modes** in your browser).
+:::
+
+Monte Carlo simulation handles arbitrary random-walk rules, **but** its error shrinks only as $1/\sqrt{M}$, leaving noisy estimates after thousands of runs. For [FiveThirtyEight's Riddler Express](https://fivethirtyeight.com/features/can-you-connect-the-dots/), modeling headings as a 4-state Markov chain solves both variants exactly in one matrix power (`0.5` and $\frac{4{,}921}{19{,}683}$), and the chain's periodicity and eigenvalues explain why.
+
+## Riddler Express
+
+> In Riddler City, the city streets follow a grid layout, running north-south and east-west. You’re driving north when you decide to play a little game. Every time you reach an intersection, you randomly turn left or right, each with a 50 percent chance.
+>
+> After driving through 10 intersections, what is the probability that you are still driving north?
+
+This problem reminds me of when I used to walk home from work in downtown Chicago before Covid-19. I'd somewhat randomly turn left and right with the traffic lights to get home as fast as I could. This problem is a bit different so let's first visualize the problem by simulating one experiment.
+
+![Driver can turn left or right based on current heading. [Code to generate gif](create_riddler_streets_gif.R)](figures/riddler_streets.gif){fig-align="center"}
+
+In this run, the driver started facing North and ended facing South after 10 intersections. Simulation would repeat this experiment thousands of times and count North outcomes. The Markov formulation solves it directly in one step.
+
+## Mathematical: Graph Theory and Markov Chains
+
+We represent the problem as a directed graph: each heading is a node, and each allowed turn is a directed edge. The figure below displays both the graph and its transition matrix (bottom right).
+
+![Graph nodes represent current direction and edges represent allowed turns; matrix rows represent current direction and columns represent next direction. [LaTeX code for graph](markov_streets.tex)](figures/riddle_streets_both.png){fig-align="center" .legacy-light-plot}
+
+A concrete example to read the graph is when the driver is facing north (on the North node), they can either turn West or East (there is an edge pointing from the North node to West node and East node).
+
+The next turn depends only on the current heading, not the earlier path. That Markov property lets us raise the one-step transition matrix $A$ to the $n$-th power to obtain the $n$-step transition probabilities:
+
+$$(A^n)_{y,x} = P(\text{heading } x \text{ after } n \text{ intersections} \mid \text{start heading } y).$$
+
+We need matrix multiplication rather than element-wise exponentiation: in Python, `A^n` is bitwise XOR (and `A**n` is element-wise power), while `np.linalg.matrix_power(A, 10)` computes $A^{10}$.
+
+We can calculate $A^n$ in Python as:
+
+```python
+import numpy as np
+
+# transition matrix
+A = np.array([[0, 0.5, 0, 0.5],
+              [0.5, 0, 0.5, 0],
+              [0, 0.5, 0, 0.5],
+              [0.5, 0, 0.5, 0]])
+# A^n
+np.linalg.matrix_power(A, 10)
+```
+
+```text
+## array([[0.5, 0. , 0.5, 0. ],
+##        [0. , 0.5, 0. , 0.5],
+##        [0.5, 0. , 0.5, 0. ],
+##        [0. , 0.5, 0. , 0.5]])
+```
+
+So reading the transition matrix, we want the North row and North column which is the top left item.
+
+Therefore, the answer is $0.5$.
+
+### Extra Credit
+
+With the theory we have set up, finding the answer to the extra credit problem is straightforward as well. Just plug in the new transition matrix that incorporates the new conditions.
+
+> Extra credit: Now suppose that at every intersection, there’s a one-third chance you turn left, a one-third chance you turn right and a one-third chance you drive straight. After driving through 10 intersections, now what’s the probability that you are still driving north?
+
+This example is almost identical to the previous example with the extra twist that now you can drive straight through. Note that if you drive straight through, then you continue to face the direction you were currently facing. In Graph Theory terms, this means that given any state, $i$, we can travel to that state, $i$, again. Graphically, that is shown with a loop connecting a node to itself.
+
+![Driver can turn left, right, or drive straight through at each intersection. [LaTeX code for graph](markov_streets_extra.tex)](figures/riddle_streets_both_extra.png){fig-align="center" .legacy-light-plot}
+
+```python
+import numpy as np
+
+# transition matrix
+B = np.array([[1/3, 1/3, 0, 1/3],
+              [1/3, 1/3, 1/3, 0],
+              [0, 1/3, 1/3, 1/3],
+              [1/3, 0, 1/3, 1/3]])
+# B^n
+np.linalg.matrix_power(B, 10)
+```
+
+```text
+## array([[0.2500127 , 0.24999577, 0.24999577, 0.24999577],
+##        [0.24999577, 0.2500127 , 0.24999577, 0.24999577],
+##        [0.24999577, 0.24999577, 0.2500127 , 0.24999577],
+##        [0.24999577, 0.24999577, 0.24999577, 0.2500127 ]])
+```
+
+Again, we have set up the transition matrix such that the top-left position is the probability of facing North after 10 steps given the driver started facing North.
+
+The answer is ~~0.25~~, more precisely $0.2500127 = \frac{4,921}{19,683}$.
+
+### Why Those Exact Numbers? Periodicity & Eigenvalues
+
+Matrix powers give the right numbers immediately, and two structural properties explain *why* they look so clean:
+
+- **Standard chain $A$ is bipartite (period 2):** Turning 90° always swaps the axis of travel, so odd intersections must face East/West and even intersections must face North/South. Because both directions on each axis are symmetric, $(A^{2k})_{\text{N,N}} = \frac{1}{2}$ for *every* positive even $2k$ (and $0$ for every odd step).
+- **Extra-credit chain $B$ is a symmetric circulant matrix:** Its first row $(\frac{1}{3}, \frac{1}{3}, 0, \frac{1}{3})$ gives discrete-Fourier eigenvalues $\lambda_k = \frac{1}{3}\!\left(1 + 2\cos\!\frac{\pi k}{2}\right) \in \left\{1,\; \frac{1}{3},\; -\frac{1}{3},\; \frac{1}{3}\right\}$. Averaging $\lambda_k^n$ gives the exact closed form for any $n$:
+  $$(B^n)_{\text{N,N}} = \frac{1}{4}\!\left(1 + 2\left(\frac{1}{3}\right)^n + \left(-\frac{1}{3}\right)^n\right).$$
+  At $n = 10$, the two positive $\frac{1}{3}$ terms and one $-\frac{1}{3}$ term combine to $\frac{1}{4}(1 + 3^{-9}) = \frac{4{,}921}{19{,}683} \approx 0.2500127$. With spectral gap $1 - \frac{1}{3} = \frac{2}{3}$, deviations from the stationary distribution $\frac{1}{4}$ shrink by a factor of 3 at every intersection.
+
+## Simulation Study in Python
+
+Let's say fancy math isn't your thing, and you want to actually simulate the experiments. In that case, we take similar ideas of state and flow to design our program.
+
+~~Since we care about the state of the driver, we can create a class...~~ While it might be easy to think we need a class, we can actually answer the specific question with just a couple of functions. We can simply store the current direction of the driver as a variable within the function and just return it at the end. While we lose access to the direction of the driver during the experiment, the question at hand only cares about the end result. This allows us to write very succinct and readable Python code.
+
+```python
+import random
+
+def experiment(rounds: int) -> str:
+    direction = "North"
+    for _ in range(rounds):
+        if direction in ["North", "South"]:
+            direction = random.choice(["West", "East"])
+        else:
+            direction = random.choice(["North", "South"])
+    return direction
+```
+
+We need to run the experiment many times to be confident that our results are meaningful and not just due to random noise. The main function runs 1000 experiments and then counts the ratio of those experiments to get a probability for each outcome.
+
+```python
+from collections import Counter
+from typing import Callable
+
+def main(experiment: Callable, rounds: int, trials: int) -> dict:
+    counts = Counter(experiment(rounds) for _ in range(trials))
+    return {direction: count / trials for direction, count in counts.items()}
+
+main(experiment, rounds=10, trials=1000)
+```
+
+```text
+## {'North': 0.479, 'South': 0.521}
+```
+
+The answer is pretty close to the answer from before, $0.5$.
+
+### Extra Credit
+
+Because we modularized the code to separate `experiment()` and `main()`, we can define a new function `experiment_extra()` to replace the previous `experiment()` and drop it straight into main. Functions are first class so we can store functions as a variable.
+
+```python
+import random
+
+def experiment_extra(rounds: int) -> str:
+    direction = "North"
+    for _ in range(rounds):
+        if direction == "North":
+            direction = random.choice(["North", "West", "East"])
+        elif direction == "East":
+            direction = random.choice(["North", "South", "East"])
+        elif direction == "South":
+            direction = random.choice(["South", "West", "East"])
+        else:
+            direction = random.choice(["North", "South", "West"])
+    return direction
+
+main(experiment_extra, rounds=10, trials=1000)
+```
+
+```text
+## {'North': 0.228, 'East': 0.263, 'South': 0.228, 'West': 0.281}
+```
+
+The answer is close to the mathematical answer, $0.2500127$.

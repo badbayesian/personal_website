@@ -1,0 +1,24 @@
+---
+title: "Blog"
+subtitle: "Quantitative essays, statistical simulations, geospatial maps, and performance benchmarks."
+image: "../assets/images/og-card.jpg"
+page-layout: full
+toc: false
+title-block-banner: false
+comments: false
+listing:
+  contents: "*/index.qmd"
+  sort: "date desc"
+  type: default
+  template: ../templates/blog-cards.ejs
+  categories: true
+  filter-ui: [title, description, categories]
+  feed:
+    title: "badbayesian"
+    description: "Quantitative essays, reproducible notebooks, and interactive simulations by Daniel Silva-Inclan."
+    items: 20
+    type: partial
+    language: en
+  fields: [image, date, title, description, categories, reading-time]
+  date-format: "MMM D, YYYY"
+---
