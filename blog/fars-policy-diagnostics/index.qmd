@@ -303,8 +303,8 @@ Under-ascertainment is also unequal across the clock: the fatality-weighted `MI 
 Three specification choices improve late-night scheduling over a single integer-hour cosine wave (`k = 1`, placed at `h:00`):
 
 1. **Bin midpoints (`h + 0.5`) and a second harmonic (`k = 2`):** FARS bin `HOUR = h` spans `[h, h+1)`. Centering counts at `h + 0.5` removes a systematic 30-minute early bias (`HOUR + MINUTE/60` is valid on `99.85%` of crashes). Adding a second harmonic captures sharp post-midnight bar-closing spikes aligned with empirical modal fatality hours (`4–5 AM` NYC, `3–4 AM` Chicago, `2–3 AM` Detroit/Austin, `1–2 AM` Boston). Because zero-count daytime troughs destabilize `max/min`, the table reports robust **90th-to-10th percentile (`P90/P10`)** fitted hourly rate ratios.
-2. **Weekend concentration:** **`50.0%` to `64.1%`** of drunk fatalities fall between Friday 6 PM and Monday 6 AM (`35.7%` of the week's hours).
-3. **Equalized day/night windows:** A `5 PM–5:59 AM` "Night" bin spans **13 hours**, versus **11 hours** for daytime (`6 AM–4:59 PM`). Per hour, **Boston's sober night (`2.94%/h`) falls below daytime (`2.98%/h`)**, and Chicago sits nearly flat (`3.15%/h` vs. `2.95%/h`).
+2. **Weekend concentration (crash level, exact 95% CI):** Between Friday 6 PM and Monday 6 AM (`60/168 = 35.7%` of the week), drunk crashes reach **`55.6%` to `63.4%`** across Detroit (`[47.8, 63.1]`), Austin (`[49.5, 71.2]`), Chicago (`[55.0, 70.6]`), and NYC (`[54.5, 71.6]`, all `p < 0.0001`). By contrast, **Boston drunk (`13/26 = 50.0%`, `[29.9, 70.1]`, `p = 0.152`)** is indistinguishable from a flat week.
+3. **Equalized day/night windows (`13h` vs. `11h`):** A `5 PM–5:59 AM` "Night" bin spans **13 hours**, versus **11 hours** for daytime (`6 AM–4:59 PM`). On crash-level hourly rate ratios (`(k_night / 13) / (k_day / 11)`), **Detroit (`2.10×`, `[1.67, 2.64]`)** and **Austin (`1.82×`, `[1.45, 2.29]`)** show large sober-night lifts (`p < 0.0001`), **NYC (`1.22×`, `[1.07, 1.39]`, `p = 0.0033`)** is modest, and **Chicago (`1.02×`, `[0.85, 1.23]`, `p = 0.816`)** and **Boston (`0.99×`, `[0.63, 1.54]`, `p = 1.00`)** sit indistinguishable from `1.0×`.
 
 ```{python}
 #| label: fig-fars-timing
@@ -386,61 +386,93 @@ On Boston (`n = 26` drunk crashes), five harmonic parameters chase empty daytime
 
 ```{python}
 #| label: fig-fars-schedule
-#| code-summary: "Show Python code (Figure 3: weekend concentration & 13h Night vs 11h Day per-hour normalization)"
+#| code-summary: "Show Python code (Figure 3: crash-level weekend 95% CIs & 13h vs 11h sober rate ratios)"
 
 vh["wknd"] = ((vh["DAY_WEEK"] == 6) & (vh["HOUR"] >= 18)) | vh["DAY_WEEK"].isin([7, 1]) | ((vh["DAY_WEEK"] == 2) & (vh["HOUR"] <= 5))
 vh["night13"] = (vh["hour_valid"] >= 17) | (vh["hour_valid"] <= 5)
 
+p0_wk = 60.0 / 168.0
+p0_n13 = 13.0 / 24.0
 sched_rows = []
 for city in CITY_ORDER:
     s = vh[vh["city"] == city]
-    dr, sb, tot_f = s[s["drunk_raw"]], s[~s["drunk_raw"]], s["FATALS"].sum()
+    dr, sb = s[s["drunk_raw"]], s[~s["drunk_raw"]]
+
+    nd, kd = len(dr), int(dr["wknd"].sum())
+    rd = stats.binomtest(kd, nd, p0_wk)
+    cid = rd.proportion_ci(0.95)
+
+    ns, ks = len(sb), int(sb["wknd"].sum())
+    rs = stats.binomtest(ks, ns, p0_wk)
+    cis = rs.proportion_ci(0.95)
+
+    kn_s = int(sb["night13"].sum())
+    kdy_s = ns - kn_s
+    rr_s = (kn_s / 13.0) / (kdy_s / 11.0)
+    se_s = math.sqrt(1.0 / kn_s + 1.0 / kdy_s)
+    p_rr = stats.binomtest(kn_s, ns, p0_n13).pvalue
+
     sched_rows.append({
         "city": city,
-        "dr_wknd": 100.0 * dr.loc[dr["wknd"], "FATALS"].sum() / dr["FATALS"].sum(),
-        "sb_wknd": 100.0 * sb.loc[sb["wknd"], "FATALS"].sum() / sb["FATALS"].sum(),
-        "sb_night_hr": 100.0 * (sb.loc[sb["night13"], "FATALS"].sum() / tot_f) / 13.0,
-        "sb_day_hr": 100.0 * (sb.loc[~sb["night13"], "FATALS"].sum() / tot_f) / 11.0,
+        "dr_pct": 100.0 * kd / nd, "dr_lo": 100.0 * cid.low, "dr_hi": 100.0 * cid.high, "dr_p": rd.pvalue, "dr_n": nd,
+        "sb_pct": 100.0 * ks / ns, "sb_lo": 100.0 * cis.low, "sb_hi": 100.0 * cis.high, "sb_p": rs.pvalue,
+        "rr": rr_s, "rr_lo": math.exp(math.log(rr_s) - 1.96 * se_s), "rr_hi": math.exp(math.log(rr_s) + 1.96 * se_s), "rr_p": p_rr,
     })
 sched_df = pd.DataFrame(sched_rows)
 
-fig, axes = plt.subplots(1, 2, figsize=(12.6, 4.9))
+fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.0))
 yc = np.arange(len(CITY_ORDER))[::-1]
-bh = 0.34
 
 ax = axes[0]
 style_axes(ax, "x")
-ax.axvline(35.7, color=INK, linestyle="--", linewidth=1.1, alpha=0.7, label="Uniform week share (35.7%)")
-ax.barh(yc + bh / 2, sched_df["dr_wknd"], height=bh, color=DRUNK_COLOR, label="Drunk fatalities (DRUNK_DR > 0)")
-ax.barh(yc - bh / 2, sched_df["sb_wknd"], height=bh, color=MUTED, label="Sober fatalities (DRUNK_DR = 0)")
+ax.axvline(100.0 * p0_wk, color=INK, linestyle="--", linewidth=1.1, alpha=0.7, label="Uniform week (35.7%)")
 for yi, r in zip(yc, sched_df.itertuples()):
-    ax.text(r.dr_wknd + 1.0, yi + bh / 2, f"{r.dr_wknd:.1f}%", va="center", fontsize=7.8, color=DRUNK_COLOR, fontweight="bold")
-    ax.text(r.sb_wknd + 1.0, yi - bh / 2, f"{r.sb_wknd:.1f}%", va="center", fontsize=7.8, color=MUTED, fontweight="bold")
+    ax.plot([r.dr_lo, r.dr_hi], [yi + 0.16, yi + 0.16], color=DRUNK_COLOR, linewidth=2.3)
+    ax.scatter([r.dr_pct], [yi + 0.16], color=DRUNK_COLOR, s=50, zorder=4, label="Drunk crashes (DRUNK_DR > 0)" if yi == yc[0] else None)
+    d_tag = " (n.s.)" if r.dr_p >= 0.05 else ""
+    ax.text(r.dr_hi + 1.2, yi + 0.16, f"{r.dr_pct:.1f}%{d_tag}", va="center", fontsize=7.5, color=DRUNK_COLOR, fontweight="bold")
+
+    ax.plot([r.sb_lo, r.sb_hi], [yi - 0.16, yi - 0.16], color=MUTED, linewidth=2.1)
+    ax.scatter([r.sb_pct], [yi - 0.16], color=MUTED, s=44, marker="s", zorder=4, label="Sober crashes (DRUNK_DR = 0)" if yi == yc[0] else None)
+    s_tag = " (n.s.)" if r.sb_p >= 0.05 else ""
+    ax.text(r.sb_hi + 1.2, yi - 0.16, f"{r.sb_pct:.1f}%{s_tag}", va="center", fontsize=7.4, color=MUTED, fontweight="bold")
 ax.set_yticks(yc)
-ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
-ax.set_xlim(0, 76)
+ax.set_yticklabels([f"{r.city}\n(drunk n={r.dr_n})" for r in sched_df.itertuples()], fontsize=8.6, fontweight="bold")
+ax.set_xlim(18, 86)
 ax.xaxis.set_major_formatter(mticker.PercentFormatter(decimals=0))
-ax.set_xlabel("Share Occurring Fri 6 PM–Mon 6 AM")
-ax.set_title("Weekend Concentration of Fatalities", fontsize=11.0, fontweight="bold")
-ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=7.9)
+ax.set_xlabel("Crash Share Fri 6 PM–Mon 6 AM (Exact 95% Binomial CI)")
+ax.set_title("Weekend Concentration vs. Uniform Week", fontsize=11.0, fontweight="bold")
+ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=7.8)
 
 ax = axes[1]
 style_axes(ax, "x")
-ax.barh(yc + bh / 2, sched_df["sb_night_hr"], height=bh, color=SOBER_COLOR, label="Sober Night (13h: 5 PM–5:59 AM)")
-ax.barh(yc - bh / 2, sched_df["sb_day_hr"], height=bh, color=GOLD, label="Sober Day (11h: 6 AM–4:59 PM)")
+ax.axvline(1.0, color=INK, linestyle="--", linewidth=1.1, alpha=0.7, label="Equal hourly rate (1.0×)")
 for yi, r in zip(yc, sched_df.itertuples()):
-    ax.text(r.sb_night_hr + 0.08, yi + bh / 2, f"{r.sb_night_hr:.2f}%/h", va="center", fontsize=7.6, color=SOBER_COLOR, fontweight="bold")
-    ax.text(r.sb_day_hr + 0.08, yi - bh / 2, f"{r.sb_day_hr:.2f}%/h", va="center", fontsize=7.6, color="#8B5200", fontweight="bold")
+    sig = r.rr_p < 0.05
+    col = SOBER_COLOR if sig else "#6B7280"
+    tag = "" if sig else " (n.s.)"
+    ax.plot([r.rr_lo, r.rr_hi], [yi, yi], color=col, linewidth=2.5)
+    ax.scatter([r.rr], [yi], color=col, s=58, zorder=4)
+    ax.text(r.rr_hi + 0.07, yi, f"{r.rr:.2f}× [{r.rr_lo:.2f}, {r.rr_hi:.2f}]{tag}", va="center", fontsize=7.5, color=col, fontweight="bold")
 ax.set_yticks(yc)
 ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
-ax.set_xlim(0, 5.2)
-ax.set_xlabel("Share of All City Fatalities per Hour (%)")
-ax.set_title("Unequal Window Fix: Per-Hour Sober Risk", fontsize=11.0, fontweight="bold")
-ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=7.9)
+ax.set_xlim(0.45, 3.65)
+ax.set_xlabel("Sober Crash Rate Ratio: 13h Night / 11h Day (95% CI)")
+ax.set_title("Per-Hour Sober Night vs. Day Rate Ratio", fontsize=11.0, fontweight="bold")
+ax.legend(
+    handles=[
+        plt.Line2D([0], [0], color=SOBER_COLOR, lw=2.4, marker="o", label="Excludes 1.0× (p < 0.05)"),
+        plt.Line2D([0], [0], color="#6B7280", lw=2.4, marker="o", label="Crosses 1.0× (n.s.)"),
+    ],
+    loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.8,
+)
 
-fig.suptitle("Figure 3: Drunk Patrols Belong on Weekends; Boston's Sober Night Gap Vanishes per Hour", fontsize=12.4, fontweight="bold", y=0.98)
+fig.suptitle("Figure 3: Uncertainty Bands Separate Real Weekend Effects From Small-Sample Noise", fontsize=12.3, fontweight="bold", y=0.98)
 fig.tight_layout(rect=[0, 0.03, 1, 0.94])
 plt.show()
+
+for r in sched_df.itertuples():
+    print(f"{r.city:8s}: drunk wknd={r.dr_pct:4.1f}% [{r.dr_lo:4.1f},{r.dr_hi:4.1f}] p={r.dr_p:.4f} | sober N/D RR={r.rr:.2f}x [{r.rr_lo:.2f},{r.rr_hi:.2f}] p={r.rr_p:.4f}")
 ```
 
 ## 3. Road-Design Capital: Crossings, Roadsides, & Streetlights
@@ -781,7 +813,7 @@ Even with all five FARS tables joined, cross-sectional resident-based counts ide
 | Policy Lever | Key Empirical Finding (`2015–2019` FARS) | Recommended Municipal Focus | External Data Boundary |
 | :--- | :--- | :--- | :--- |
 | **Impaired driving & toxicology** | Austin leads (`42.4%` `MIDRVACC >= 0.08`, `51.5%` `MIACC`); surviving drivers tested `1.3%–5.1%` in NYC/Boston/Austin | Prioritize Austin DUI enforcement; mandate surviving-driver BAC collection; track non-occupant impairment | Local hospital blood-draw registries to check MAR assumptions |
-| **Patrol scheduling** | `k = 2` midpoint peaks at `1:27–3:29 AM`; `50.0%–64.1%` on weekends; Boston sober night < day per hour | Target weekend `1–5 AM` bar-closing windows tailored to local last call; avoid Boston/Chicago sober-night claims | Hourly traffic volume and pedestrian counts |
+| **Patrol scheduling** | `k = 2` midpoint peaks at `1:27–3:29 AM`; `55.6%–63.4%` drunk on weekends in 4 cities (`p < 0.0001`); Boston `50.0%` n.s.; Chicago `1.02×` & Boston `0.99×` sober N/D | Target weekend `1–5 AM` bar-closing windows tailored to local last call; avoid Boston/Chicago sober-night claims | Hourly traffic volume and pedestrian counts |
 | **Road-design capital** | NYC `78.6%` ped/cyclist; Detroit `11.8×` single-vehicle IRR; Austin `18.5/M` unlit dark (`30.2%` of dark deaths) | Fund crossings in NYC, forgiving roadsides/speed calming in Detroit, and corridor lighting in Austin | Seasonal DST checks and corridor-level exposure |
 | **Agency jurisdiction & EMS** | Austin `32.9%` state freeways (`FUNC_SYS 1+2`); `HOSP_HR = 88` is `98.1%` DOA; selective Boston `ARR` missingness | Split Austin strategy with TxDOT on freeways; stop benchmarking trauma speed inside FARS | Municipal EMS CAD logs (NEMSIS) |
 | **Uncertainty & causal limits** | Cluster bootstrap widens peak CIs `+6.7%` to `+19.6%`; `n = 26` Boston `k = 2` overfits (`χ²/df = 3.11`) | Model crash counts, report robust `P90/P10` ratios, and refrain from allocation claims from resident rates | HPMS VMT, LEHD daytime pop, 2010–2020 intercensal pop, policy event studies |

@@ -2,7 +2,7 @@
 title: "Same Data, Different Policy: How AI Opinions Shift Focus"
 author: "Daniel Silva-Inclan"
 date: "2026-12-29"
-description: "Comparing three sequential policy memos built from the exact same NHTSA FARS (2015–2019) dataset: unaided baseline (Part 1), Gemini, and a blind Claude Opus 5.5 High review."
+description: "Comparing three sequential policy memos built from the same NHTSA FARS (2015–2019) dataset and filtering meaningful policy changes from code audits and analysis bloat."
 categories: [python, statistics, policy]
 image: cover.jpg
 code-fold: true
@@ -19,7 +19,7 @@ execute:
 This is **Part 3** of a three-part series on the same `2015–2019` NHTSA FARS records (`2,730` fatal crashes, `2,877` fatalities). Read [Part 1: Driving Fatalities in the US](../driving-fatalities-in-us/index.html) for the unaided baseline analysis and [Part 2: Rethinking Urban Traffic Fatalities](../fars-policy-diagnostics/index.html) for the full standalone re-analysis. Here, I compare only what changed in the **policy memo** across three passes: Part 1 (no AI diagnostic expansion), **AI Pass 1 (Gemini)**, and a blind **AI Pass 2 (Claude Opus 5.5 High**, given only Part 1 and `/tmp/fars_cache/`, with zero visibility into Gemini's pass). A third requested model (`claude-fable-5-2`) could not run because `claudeAgent` was disabled.
 :::
 
-Applied data scientists generally assume that once an administrative dataset has clean joins, matched Census denominators, and valid Poisson models, the policy memo that follows stays stable, and AI review merely polishes syntax. Asking two independent AI models *"what else to check"* on the exact same five-city NHTSA FARS archive, **however**, rewrites the executive memo twice: reversing which city tops DUI priority, shifting patrol hours later into weekend last-call windows, reassigning a third of Austin's deaths to state freeways, and withdrawing per-resident allocation claims the archive cannot identify. Relying on an unaided baseline misdirects budgets, while stopping after one AI pass still leaves mechanical timing offsets, unequal day/night windows, and surviving-driver testing blind spots inside the memo. Comparing all three passes side by side shows how AI opinions act as **policy redirection and boundary-setting**, and why two independent models beat one.
+Applied data scientists generally assume that once an administrative dataset has clean joins, matched Census denominators, and valid Poisson models, the policy memo that follows stays stable, and AI review merely polishes syntax. Asking two independent AI models *"what else to check"* on the exact same five-city NHTSA FARS archive, **however**, rewrites the executive memo twice while also dumping a stream of secondary calibration checks, code audits, and nitpicks. Counting every extra test rewards analysis bloat rather than better decisions, while relying on an unaided baseline or a single AI pass leaves reversed rankings and blind spots inside the memo. Separating the **15 extensions** proposed across both passes with a strict materiality filter (statistical distinguishability plus decision sensitivity) distinguishes the policy flips and claim vetoes that matter from the engineering details that belong in an appendix.
 
 ```{python}
 #| label: setup-compare
@@ -234,8 +234,8 @@ plt.show()
 
 ::: {.callout-warning}
 ## Policy Diff vs. Memo 2 (After Blind Opus 5.5 High Review)
-- **Shifted patrols 30 min later & onto weekends:** Fixing `h:00` to `h + 0.5` moves `k = 2` peaks to **`1:27–3:29 AM`** (matching last-call modes up to `4–5 AM` in NYC); **`50.0%–64.1%`** of drunk deaths fall Friday 6 PM–Monday 6 AM.
-- **Dropped sober-night narrative in Boston & Chicago:** Normalizing `13h` Night vs. `11h` Day flips **Boston sober night (`2.94%/h`) below daytime (`2.98%/h`)**.
+- **Shifted patrols 30 min later & onto weekends:** Fixing `h:00` to `h + 0.5` moves `k = 2` peaks to **`1:27–3:29 AM`** (matching last-call modes up to `4–5 AM` in NYC); **`55.6%–63.4%`** of drunk crashes fall Friday 6 PM–Monday 6 AM across the four larger cities (`p < 0.0001`), while Boston (`13/26 = 50.0%`, `p = 0.152`) stays indistinguishable from flat.
+- **Dropped sober-night narrative in Boston & Chicago:** Crash-level `13h Night / 11h Day` rate ratios show **Chicago (`1.02×`, `[0.85, 1.23]`)** and **Boston (`0.99×`, `[0.63, 1.54]`)** sit indistinguishable from `1.0×`, versus real lifts in Detroit (`2.10×`) and Austin (`1.82×`).
 - **Mandated surviving-driver toxicology:** Surviving drivers are tested just **`1.3%` (NYC), `2.2%` (Boston), and `5.1%` (Austin)**; killed drivers independently confirm NYC's `25.2%`; `MIACC` lifts Austin to **`51.5%`**.
 - **Reassigned agency ownership:** Expanding `ROUTE = 1` to **`FUNC_SYS 1+2`** shifts **`32.9%` of Austin's deaths (`91.5/M` to `61.4/M` local)** to state freeways (TxDOT).
 - **Vetoed over-claims:** Revokes Part 1's *"misallocate enforcement"* statement pending external VMT (HPMS), LEHD daytime population, 2010–2020 intercensal estimates, all-severity crash files, and multi-city policy event studies.
@@ -243,7 +243,7 @@ plt.show()
 
 ```{python}
 #| label: fig-memo3-jurisdiction-window
-#| code-summary: "Show Python code (Figure 2: jurisdiction rates across 3 memos & 13h vs 11h window fix)"
+#| code-summary: "Show Python code (Figure 2: jurisdiction rates across 3 memos & crash-level 13h/11h rate ratios)"
 
 jur_rows, win_rows = [], []
 vh["n13"] = (vh["hour_valid"] >= 17) | (vh["hour_valid"] <= 5)
@@ -255,19 +255,24 @@ for city in CITY_ORDER:
     f_loc = s.loc[~s["FUNC_SYS"].isin([1, 2]), "FATALS"].sum()
     jur_rows.append({"city": city, "tot": 1e6 * f_tot / tp, "noint": 1e6 * f_noint / tp, "loc": 1e6 * f_loc / tp})
 
-    sv = vh[vh["city"] == city]
-    tot_v = sv["FATALS"].sum()
-    sb = sv[~sv["drunk_raw"]]
+    sb = vh[(vh["city"] == city) & (~vh["drunk_raw"])]
+    ns = len(sb)
+    kn = int(sb["n13"].sum())
+    kd = ns - kn
+    rr = (kn / 13.0) / (kd / 11.0)
+    se = math.sqrt(1.0 / kn + 1.0 / kd)
+    p_rr = stats.binomtest(kn, ns, 13.0 / 24.0).pvalue
     win_rows.append({
-        "city": city,
-        "sb_n": 100.0 * (sb.loc[sb["n13"], "FATALS"].sum() / tot_v) / 13.0,
-        "sb_d": 100.0 * (sb.loc[~sb["n13"], "FATALS"].sum() / tot_v) / 11.0,
+        "city": city, "rr": rr,
+        "lo": math.exp(math.log(rr) - 1.96 * se),
+        "hi": math.exp(math.log(rr) + 1.96 * se),
+        "p": p_rr,
     })
 jdf, wdf = pd.DataFrame(jur_rows), pd.DataFrame(win_rows)
 
 fig, axes = plt.subplots(1, 2, figsize=(12.6, 5.0))
 yc = np.arange(len(CITY_ORDER))[::-1]
-bh3, bh2 = 0.25, 0.34
+bh3 = 0.25
 
 ax = axes[0]
 style_axes(ax, "x")
@@ -287,19 +292,28 @@ ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=Fals
 
 ax = axes[1]
 style_axes(ax, "x")
-ax.barh(yc + bh2 / 2, wdf["sb_n"], height=bh2, color=SOBER_COLOR, label="Sober Night (13h: 5 PM–5:59 AM)")
-ax.barh(yc - bh2 / 2, wdf["sb_d"], height=bh2, color=GOLD, label="Sober Day (11h: 6 AM–4:59 PM)")
+ax.axvline(1.0, color=INK, linestyle="--", linewidth=1.1, alpha=0.7)
 for yi, r in zip(yc, wdf.itertuples()):
-    ax.text(r.sb_n + 0.08, yi + bh2 / 2, f"{r.sb_n:.2f}%/h", va="center", fontsize=7.7, color=SOBER_COLOR, fontweight="bold")
-    ax.text(r.sb_d + 0.08, yi - bh2 / 2, f"{r.sb_d:.2f}%/h", va="center", fontsize=7.7, color="#8B5200", fontweight="bold")
+    sig = r.p < 0.05
+    col = SOBER_COLOR if sig else "#6B7280"
+    tag = "" if sig else " (n.s.)"
+    ax.plot([r.lo, r.hi], [yi, yi], color=col, linewidth=2.5)
+    ax.scatter([r.rr], [yi], color=col, s=58, zorder=4)
+    ax.text(r.hi + 0.07, yi, f"{r.rr:.2f}× [{r.lo:.2f}, {r.hi:.2f}]{tag}", va="center", fontsize=7.5, color=col, fontweight="bold")
 ax.set_yticks(yc)
 ax.set_yticklabels(CITY_ORDER, fontsize=9.2, fontweight="bold")
-ax.set_xlim(0, 5.2)
-ax.set_xlabel("Share of All City Fatalities per Hour (%)")
-ax.set_title("13h vs. 11h Fix Collapses Boston's Night Gap", fontsize=10.8, fontweight="bold")
-ax.legend(loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=1, frameon=False, fontsize=7.8)
+ax.set_xlim(0.45, 3.65)
+ax.set_xlabel("Sober Crash Rate Ratio: 13h Night / 11h Day (95% CI)")
+ax.set_title("13h vs. 11h Sober Night Gap (95% CI)", fontsize=10.8, fontweight="bold")
+ax.legend(
+    handles=[
+        plt.Line2D([0], [0], color=SOBER_COLOR, lw=2.4, marker="o", label="Excludes 1.0× (p < 0.05)"),
+        plt.Line2D([0], [0], color="#6B7280", lw=2.4, marker="o", label="Crosses 1.0× (n.s.)"),
+    ],
+    loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2, frameon=False, fontsize=7.8,
+)
 
-fig.suptitle("Figure 2: Memo 3 Reassigns One-Third of Austin's Deaths and Fixes Unequal Windows", fontsize=12.1, fontweight="bold", y=0.98)
+fig.suptitle("Figure 2: Memo 3 Reassigns One-Third of Austin's Deaths and Tests Night Gaps With CIs", fontsize=12.1, fontweight="bold", y=0.98)
 fig.tight_layout(rect=[0, 0.03, 1, 0.94])
 plt.show()
 ```
@@ -314,72 +328,110 @@ plt.show()
 | **4. Agency Jurisdiction** | All deaths municipal; Austin/Boston EMS times | `ROUTE = 1` (`7.7%–14.9%`); `HOSP_HR = 88` `98.1%` DOA | **`FUNC_SYS 1+2`: `32.9%` Austin freeways** + selective EMS missingness | **TxDOT split + CAD logs** |
 | **5. Allocation Claims** | *"Misallocate enforcement"* from resident counts | Crash-level CIs + Boston overfit guard | **Revoke allocation claim** pending VMT, daytime pop & event studies | **External ceiling enforced** |
 
-## Convergence vs. Blind Spots: Why Two Models Beat One
+## Filtering Signal From Code Audits and Analysis Bloat
 
-Both models converged independently on the seven core data traps, yet each missed things the other surfaced. Gemini established the exact `DRUNK_DR >= 0.01` rule (`100.00%` match), formal Kish-weighted Rubin intervals, and the `HOSP_HR = 88` × `DOA = 7` proof. Blind Opus 5.5 High caught the `+30 min` bin-midpoint offset, surviving-driver testing gap, `MIACC` non-occupants, `13h vs. 11h` window bias, weekend share, `FUNC_SYS 1+2` freeway split, and the unsupported enforcement-allocation claim.
+With LLMs, generating a dozen extra checks is cheap; counting green boxes rewards analysis bloat instead of better decisions. Every AI-proposed extension should pass a **two-part materiality test** before entering a policy memo:
+
+1. **Statistical validity:** Does the effect clear sample uncertainty (`95% CI`) and survive an independent cross-check (rather than reflecting an imputation artifact or `n = 26` noise)?
+2. **Decision sensitivity:** Does it change an operational lever (who to target, when to deploy, what to fund, which agency owns the road) **or** veto an unsupported claim or overfit model?
+
+Applied across all **15 extensions** proposed by Gemini and blind Opus 5.5 High, roughly **two-thirds** survive as policy flips, new levers, claim vetoes, or guardrails, while **one-third** belong in an engineering changelog or appendix:
 
 ```{python}
 #| label: fig-model-scorecard
-#| code-summary: "Show Python code (Figure 3: diagnostic coverage matrix across Part 1, Gemini & Opus 5.5 High)"
+#| code-summary: "Show Python code (Figure 3: 15-row materiality filter matrix grouped by policy impact)"
 
-checks = [
-    ("Composite keys, Census pop & Poisson IRRs", 2, 2, 2, ["Caught", "Caught", "Caught"]),
-    ("Exact DRUNK_DR >= 0.01 rule (100% match)", 0, 2, 1, ["Missed", "Caught", "Partial (>=0.08)"]),
-    ("MIDRVACC flips Austin #4 to #1", 0, 2, 2, ["Missed", "Caught (Rubin CI)", "Caught"]),
-    ("Surviving-driver BAC gap + MIACC", 0, 0, 2, ["Missed", "Missed", "Caught"]),
-    ("MAN_COLL = 0 split via HARM_EV", 0, 2, 2, ["Missed", "Caught", "Caught"]),
-    ("LGT_COND unlit roads vs. clock night", 0, 2, 2, ["Missed", "Caught", "Caught"]),
-    ("HOSP_HR = 88 DOA + EMS selectivity", 0, 1, 2, ["Missed", "DOA only", "DOA + selectivity"]),
-    ("k = 2 harmonics + Boston overfit guard", 0, 2, 2, ["Missed", "Caught", "Caught"]),
-    ("+30 min midpoint & last-call modes", 0, 0, 2, ["Missed", "Missed", "Caught"]),
-    ("Weekend share & 13h vs. 11h fix", 0, 0, 2, ["Missed", "Missed", "Caught"]),
-    ("All freeways (FUNC_SYS 1+2: 32.9% Austin)", 0, 1, 2, ["Missed", "ROUTE=1 only", "Caught"]),
-    ("Crash clustering & VMT allocation veto", 0, 1, 2, ["Missed", "Clustering", "Both"]),
+# Status codes for cols 0..2: 0=Missed (#EAECE9), 1=Partial (#F1B84B), 2=Caught (#0E3D2E)
+# Verdict codes for col 3: 10=Keep Flip/Lever (#0E3D2E), 11=Keep Veto/Guardrail (#C4192F), 12=Demote/Conditional (#F1B84B), 13=Prune/Audit (#D6DCD8)
+tiers = [
+    ("POLICY FLIPS & NEW LEVERS", [
+        ("MIDRVACC MI flips Austin #4 to #1",          0, 2, 2, 10, ["Missed", "Caught (Rubin CI)", "Caught", "Keep: Flip"]),
+        ("Surviving-driver BAC gap (1.3%–5.1%)",       0, 0, 2, 10, ["Missed", "Missed", "Caught", "Keep: Lever"]),
+        ("MAN_COLL = 0 split via HARM_EV",             0, 2, 2, 10, ["Missed", "Caught", "Caught", "Keep: Split"]),
+        ("LGT_COND unlit roads (Austin 18.5/M)",       0, 2, 2, 10, ["Missed", "Caught", "Caught", "Keep: Target"]),
+        ("FUNC_SYS 1+2 freeways (Austin 32.9%)",       0, 1, 2, 10, ["Missed", "ROUTE=1 only", "Caught", "Keep: TxDOT"]),
+        ("k=2 + midpoint + weekend (4 cities)",        0, 1, 2, 10, ["Missed", "k=2 only", "Caught", "Keep: Patrols"]),
+    ]),
+    ("CLAIM VETOES & GUARDRAILS", [
+        ("13h vs. 11h sober rate ratio (95% CI)",      0, 0, 2, 11, ["Missed", "Missed", "Caught", "Keep: Veto"]),
+        ("HOSP_HR = 88 DOA + EMS selectivity",         0, 1, 2, 11, ["Missed", "DOA only", "DOA + select.", "Keep: Veto"]),
+        ("Boston n=26 overfit & weekend noise",        0, 1, 2, 11, ["Missed", "k=2 overfit", "Caught", "Keep: Guardrail"]),
+        ("VMT / external exposure allocation ceiling", 0, 1, 2, 11, ["Missed", "Partial", "Caught", "Keep: Veto"]),
+    ]),
+    ("CALIBRATION & SCOPE", [
+        ("Crash clustering & cluster bootstrap",       0, 2, 2, 12, ["Missed", "Caught", "Caught", "Demote: Appendix"]),
+        ("MIACC non-occupants (Austin 51.5%)",         0, 0, 2, 12, ["Missed", "Missed", "Caught", "Conditional: Scope"]),
+    ]),
+    ("CODE AUDITS & ANALYSIS BLOAT", [
+        ("Exact DRUNK_DR >= 0.01 (100% vs 98.1%)",     0, 2, 1, 13, ["Missed", "Caught", "Partial", "Prune: Code Audit"]),
+        ("city × year null (p=0.104) & ROUTE=1",       0, 2, 1, 13, ["Missed", "Caught", "Flagged", "Prune: Superseded"]),
+        ("5-min heaping, 14 codes, rounding",          0, 0, 2, 13, ["Missed", "Missed", "Caught", "Prune: Nitpick"]),
+    ]),
 ]
 
-mat = np.array([[r[1], r[2], r[3]] for r in checks])
-labels_y = [r[0] for r in checks]
-cols_x = ["Part 1\n(No AI)", "AI Pass 1\n(Gemini)", "AI Pass 2\n(Opus 5.5 High, Blind)"]
+from matplotlib.patches import Rectangle
 
-from matplotlib.colors import ListedColormap
-cmap = ListedColormap(["#EAECE9", "#F1B84B", "#0E3D2E"])
-txt_color = {0: "#4B5D55", 1: "#10231B", 2: "#FFFFFF"}
+color_map = {
+    0: ("#EAECE9", "#4B5D55"),
+    1: ("#F1B84B", "#10231B"),
+    2: ("#0E3D2E", "#FFFFFF"),
+    10: ("#0E3D2E", "#FFFFFF"),
+    11: ("#C4192F", "#FFFFFF"),
+    12: ("#F1B84B", "#10231B"),
+    13: ("#D6DCD8", "#374151"),
+}
 
-fig, ax = plt.subplots(figsize=(11.4, 5.6))
-ax.imshow(mat, cmap=cmap, aspect="auto", vmin=0, vmax=2)
+# Build y positions with compact gaps between tiers for clear visual hierarchy
+row_specs = []
+tier_headers = []
+y_cursor = 0.0
+for t_idx, (t_title, rows) in enumerate(tiers):
+    if t_idx > 0:
+        y_cursor += 0.45
+    tier_headers.append((y_cursor, t_title))
+    y_cursor += 0.72
+    for row in rows:
+        row_specs.append((y_cursor, row))
+        y_cursor += 1.0
 
-for i, row in enumerate(checks):
-    for j in range(3):
-        val = row[j + 1]
-        ax.text(j, i, row[4][j], ha="center", va="center", fontsize=8.5, fontweight="bold", color=txt_color[val])
+fig, ax = plt.subplots(figsize=(12.8, 7.2))
+ax.set_xlim(-0.5, 3.5)
+ax.set_ylim(y_cursor - 0.15, -0.55)
+ax.grid(False)
 
-ax.set_xticks(range(3))
-ax.set_xticklabels(cols_x, fontsize=9.6, fontweight="bold", color=INK)
-ax.xaxis.tick_top()
-ax.set_yticks(range(len(checks)))
-ax.set_yticklabels(labels_y, fontsize=8.8, color=INK)
+cols_x = ["Part 1\n(No AI)", "AI Pass 1\n(Gemini)", "AI Pass 2\n(Opus 5.5 High, Blind)", "Materiality\nVerdict"]
+for j, cname in enumerate(cols_x):
+    ax.text(j, -0.22, cname, ha="center", va="bottom", fontsize=9.4, fontweight="bold", color=INK)
 
-# Clean cell borders (suppress major dashed grid from rcParams)
-ax.grid(False, which="major")
-ax.set_xticks(np.arange(-0.5, 3, 1), minor=True)
-ax.set_yticks(np.arange(-0.5, len(checks), 1), minor=True)
-ax.grid(which="minor", color="#FFFFFF", linestyle="-", linewidth=2.4)
-ax.tick_params(which="both", bottom=False, left=False, top=False)
+for y_t, t_title in tier_headers:
+    ax.add_patch(Rectangle((-0.49, y_t - 0.34), 3.98, 0.56, facecolor="#F3F5F4", edgecolor="#D8DDD0", linewidth=0.8))
+    ax.text(-0.42, y_t - 0.06, t_title, ha="left", va="center", fontsize=8.0, fontweight="bold", color="#2B3D35")
+
+for y_r, (label, c0, c1, c2, vcode, txts) in row_specs:
+    codes = [c0, c1, c2, vcode]
+    for j in range(4):
+        bg, fg = color_map[codes[j]]
+        ax.add_patch(Rectangle((j - 0.485, y_r - 0.44), 0.97, 0.88, facecolor=bg, edgecolor="#FFFFFF", linewidth=1.6))
+        ax.text(j, y_r, txts[j], ha="center", va="center", fontsize=8.1, fontweight="bold", color=fg)
+    ax.text(-0.56, y_r, label, ha="right", va="center", fontsize=8.5, color=INK)
+
+ax.set_xticks([])
+ax.set_yticks([])
 for spine in ax.spines.values():
     spine.set_visible(False)
 
-fig.suptitle("Figure 3: Two Independent AI Passes Cover More Policy Traps Than Either Alone", fontsize=12.4, fontweight="bold", y=1.03)
+fig.suptitle("Figure 3: Materiality Filter Separates Policy-Changing Extensions From Code Audits and Bloat", fontsize=12.4, fontweight="bold", y=0.98)
 fig.text(
-    0.5, -0.01,
-    "Green = caught & quantified; Amber = partial / narrower proxy; Gray = missed or untested. Third model (claude-fable-5-2) unavailable while claudeAgent was disabled.",
-    ha="center", fontsize=7.8, color=MUTED,
+    0.52, 0.01,
+    "Verdict colors: Green = Keep (changes policy lever); Ruby = Keep (vetoes claim / guardrail); Amber = Demote or scope-conditional; Gray = Prune (audit / superseded / nitpick).\nThird requested model (claude-fable-5-2) unavailable while claudeAgent was disabled.",
+    ha="center", va="bottom", fontsize=7.6, color=MUTED,
 )
-fig.tight_layout()
+fig.subplots_adjust(left=0.31, right=0.98, top=0.90, bottom=0.07)
 plt.show()
 ```
 
 ### Practical Takeaway for Data-Science Teams
 
-Using AI solely for boilerplate leaves reversed rankings, unlit corridors, and state-freeway attribution inside published memos. Using a single AI pass as an oracle still misses surviving-driver blind spots, `30-minute` bin shifts, and unequal window lengths. The reliable workflow is an **independent second diagnostic pass plus human boundary-setting**: run separate models blind against raw tables, keep the checks that hold up across codebooks and non-imputed subsets, and still withhold causal allocation claims whenever external denominators (VMT, daytime population, EMS logs) are absent.
+Using AI solely for boilerplate leaves reversed rankings, unlit corridors, and state-freeway attribution inside published memos. Treating every AI suggestion as mandatory buries decision-makers under code audits (`1.9%` `DRUNK_DR` edge cases), superseded proxies (`ROUTE = 1`), and nitpicks (`41.9%` minute heaping). Pair **two independent diagnostic passes** against raw tables with a **hard materiality filter**: keep the findings that clear uncertainty and change a lever or veto a claim, move calibration to the appendix, and prune the rest.
 
 *Reproducibility:* Click **`</> Code`** at top-right to view or download the `.qmd` source. Revisit [Part 1: Driving Fatalities in the US](../driving-fatalities-in-us/index.html) for the baseline workflow or [Part 2: Rethinking Urban Traffic Fatalities](../fars-policy-diagnostics/index.html) for the complete standalone analysis.
